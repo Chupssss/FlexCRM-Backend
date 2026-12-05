@@ -122,7 +122,14 @@ func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
 		r.Context(), currentUser.Company_id,
 	)
 	if err != nil {
-		http.Error(w, "failed to get users", http.StatusInternalServerError)
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusInternalServerError)
+		if encodeErr := json.NewEncoder(w).Encode(map[string]string{
+			"code":    "INTERNAL_ERROR",
+			"message": "Не удалось получить список сотрудников",
+		}); encodeErr != nil {
+			log.Printf("failed to encode users error response: %v", encodeErr)
+		}
 		return
 	}
 

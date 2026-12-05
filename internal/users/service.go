@@ -109,7 +109,7 @@ func (s *Service) Update(
 func (s *Service) GetAll(
 	ctx context.Context,
 	companyID uuid.UUID,
-) ([]User, error) {
+) ([]UserOption, error) {
 
 	if companyID == uuid.Nil {
 		return nil, ErrInvalidUserData
