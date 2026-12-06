@@ -79,11 +79,11 @@ func validateClient(input *ClientInput) error {
 	return nil
 }
 
-func (s *Service) Create(ctx context.Context, companyID uuid.UUID, input ClientInput) (*ClientDetail, error) {
+func (s *Service) Create(ctx context.Context, companyID, authorID uuid.UUID, input ClientInput) (*ClientDetail, error) {
 	if err := validateClient(&input); err != nil {
 		return nil, err
 	}
-	id, err := s.repository.Save(ctx, companyID, uuid.Nil, input)
+	id, err := s.repository.Save(ctx, companyID, authorID, uuid.Nil, input)
 	if err != nil {
 		return nil, err
 	}
@@ -94,7 +94,7 @@ func (s *Service) Update(ctx context.Context, companyID, id uuid.UUID, input Cli
 	if err := validateClient(&input); err != nil {
 		return nil, err
 	}
-	if _, err := s.repository.Save(ctx, companyID, id, input); err != nil {
+	if _, err := s.repository.Save(ctx, companyID, uuid.Nil, id, input); err != nil {
 		return nil, err
 	}
 	return s.GetByID(ctx, companyID, id)
@@ -138,12 +138,12 @@ func (s *Service) GetComments(ctx context.Context, companyID, id uuid.UUID) ([]C
 	return s.repository.GetComments(ctx, companyID, id)
 }
 
-func (s *Service) SaveComment(ctx context.Context, companyID, clientID, id uuid.UUID, text string) (*Comment, error) {
+func (s *Service) SaveComment(ctx context.Context, companyID, authorID, clientID, id uuid.UUID, text string) (*Comment, error) {
 	text = strings.TrimSpace(text)
 	if text == "" || utf8.RuneCountInString(text) > 10000 {
 		return nil, ErrInvalid
 	}
-	return s.repository.SaveComment(ctx, companyID, clientID, id, text)
+	return s.repository.SaveComment(ctx, companyID, authorID, clientID, id, text)
 }
 
 func (s *Service) DeleteComment(ctx context.Context, companyID, clientID, id uuid.UUID) error {

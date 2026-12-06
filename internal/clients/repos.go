@@ -3,7 +3,6 @@ package clients
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	"github.com/google/uuid"
@@ -141,16 +140,7 @@ func (r *Repository) clientTransaction(ctx context.Context, companyID, id uuid.U
 	return tx, kind, nil
 }
 
-func demoAuthor(ctx context.Context, tx pgx.Tx, companyID uuid.UUID) (uuid.UUID, error) {
-	var id uuid.UUID
-	err := tx.QueryRow(ctx, `SELECT id FROM users WHERE company_id=$1 AND is_active=TRUE ORDER BY (role='ADMIN') DESC,created_at,id LIMIT 1`, companyID).Scan(&id)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return uuid.Nil, fmt.Errorf("в тестовой компании нет активного пользователя")
-	}
-	return id, err
-}
-
-func (r *Repository) Save(ctx context.Context, companyID, id uuid.UUID, input ClientInput) (uuid.UUID, error) {
+func (r *Repository) Save(ctx context.Context, companyID, authorID, id uuid.UUID, input ClientInput) (uuid.UUID, error) {
 	tx, err := r.db.Begin(ctx)
 	if err != nil {
 		return uuid.Nil, err
@@ -177,7 +167,11 @@ func (r *Repository) Save(ctx context.Context, companyID, id uuid.UUID, input Cl
 		}
 	}
 	if id == uuid.Nil {
-		author, err := demoAuthor(ctx, tx, companyID)
+		var author uuid.UUID
+		err = tx.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 AND company_id=$2 AND is_active=TRUE FOR KEY SHARE", authorID, companyID).Scan(&author)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return uuid.Nil, ErrInvalid
+		}
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -362,7 +356,7 @@ func (r *Repository) GetComments(ctx context.Context, companyID, id uuid.UUID) (
 	return comments, rows.Err()
 }
 
-func (r *Repository) SaveComment(ctx context.Context, companyID, clientID, id uuid.UUID, text string) (*Comment, error) {
+func (r *Repository) SaveComment(ctx context.Context, companyID, authorID, clientID, id uuid.UUID, text string) (*Comment, error) {
 	tx, _, err := r.clientTransaction(ctx, companyID, clientID)
 	if err != nil {
 		return nil, err
@@ -370,7 +364,11 @@ func (r *Repository) SaveComment(ctx context.Context, companyID, clientID, id uu
 	defer rollback(tx)
 	var c Comment
 	if id == uuid.Nil {
-		author, err := demoAuthor(ctx, tx, companyID)
+		var author uuid.UUID
+		err = tx.QueryRow(ctx, "SELECT id FROM users WHERE id=$1 AND company_id=$2 AND is_active=TRUE FOR KEY SHARE", authorID, companyID).Scan(&author)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrInvalid
+		}
 		if err != nil {
 			return nil, err
 		}
