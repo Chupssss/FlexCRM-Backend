@@ -121,4 +121,10 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		"GET /api/v1/pipelines/options",
 		middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.PipelinesHandler.Get_Option)),
 	)
+	mux.Handle(
+		"GET /api/v1/pipelines/{id}/stages",
+		middleware.Auth(deps.Tokenmanager)(
+			http.HandlerFunc(deps.PipelinesHandler.Get_Stages),
+		),
+	)
 }
