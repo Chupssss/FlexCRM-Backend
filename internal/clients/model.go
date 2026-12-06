@@ -84,8 +84,6 @@ type Filter struct {
 	ResponsibleID *uuid.UUID
 }
 
-// Profile — ответ карточки клиента, строго по ClientDetail из Swagger.
-// Поля записи БД и признак основного контакта в этот контракт не входят.
 type Profile struct {
 	Client
 	Description *string          `json:"description"`
@@ -104,13 +102,24 @@ type ProfileContact struct {
 }
 
 func profileFromDetail(detail *ClientDetail) Profile {
-	profile := Profile{Client: detail.Client, Description: detail.Description, LastComment: detail.LastComment,
-		Tags: make([]string, 0, len(detail.Tags)), Contacts: make([]ProfileContact, 0, len(detail.Contacts))}
+	profile := Profile{
+		Client:      detail.Client,
+		Description: detail.Description,
+		LastComment: detail.LastComment,
+		Tags:        make([]string, 0, len(detail.Tags)),
+		Contacts:    make([]ProfileContact, 0, len(detail.Contacts)),
+	}
 	profile.Tags = append(profile.Tags, detail.Tags...)
 	if detail.Type == "COMPANY" {
 		for _, contact := range detail.Contacts {
-			profile.Contacts = append(profile.Contacts, ProfileContact{ID: contact.ID, FirstName: contact.FirstName,
-				LastName: contact.LastName, Phone: contact.Phone, Email: contact.Email, Position: contact.Position})
+			profile.Contacts = append(profile.Contacts, ProfileContact{
+				ID:        contact.ID,
+				FirstName: contact.FirstName,
+				LastName:  contact.LastName,
+				Phone:     contact.Phone,
+				Email:     contact.Email,
+				Position:  contact.Position,
+			})
 		}
 	}
 	return profile

@@ -133,7 +133,6 @@ func TestProfilePostgres(t *testing.T) {
 	exec(`INSERT INTO contacts(id,client_id,first_name,last_name,is_primary,created_at,updated_at) VALUES($1,$2,'Primary','Representative',true,$3,$3)`, primary, organization, now)
 	exec(`INSERT INTO contacts(id,client_id,first_name,last_name,position,email,phone,created_at,updated_at) VALUES($1,$2,'Secondary','One','Accountant','secondary@example.com','456',$3,$3)`, secondary1, organization, now.Add(time.Minute))
 	exec(`INSERT INTO contacts(id,client_id,first_name,created_at,updated_at) VALUES($1,$2,'Secondary two',$3,$3)`, secondary2, organization, now.Add(2*time.Minute))
-	// Even legacy inconsistent contact rows must not appear on a PERSON profile.
 	exec(`INSERT INTO contacts(client_id,first_name,created_at,updated_at) VALUES($1,'Legacy contact',NOW(),NOW())`, person)
 	tagA, tagB, foreignTag := uuid.New(), uuid.New(), uuid.New()
 	exec(`INSERT INTO tags(id,company_id,name,created_at) VALUES($1,$2,'B2B',NOW()),($3,$2,'VIP',NOW()),($4,$5,'Foreign',NOW())`, tagA, companyA, tagB, foreignTag, companyB)
@@ -186,7 +185,6 @@ func TestProfilePostgres(t *testing.T) {
 			if strings.Join(profile.Tags, ",") != "B2B,VIP" {
 				t.Fatalf("wrong tags: %v", profile.Tags)
 			}
-			// ClientDetail and ClientContact prohibit extra fields in the current Swagger.
 			var fields map[string]json.RawMessage
 			if err := json.Unmarshal(res.Body.Bytes(), &fields); err != nil {
 				t.Fatal(err)
