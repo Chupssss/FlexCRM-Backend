@@ -14,9 +14,13 @@ var ErrNotFound = errors.New("запись не найдена")
 var ErrInvalid = errors.New("некорректные данные")
 var ErrConflict = errors.New("клиент связан со сделками или задачами")
 
-type Service struct{ repository *Repository }
+type Service struct {
+	repository *Repository
+}
 
-func NewService(repository *Repository) *Service { return &Service{repository: repository} }
+func NewService(repository *Repository) *Service {
+	return &Service{repository: repository}
+}
 
 func (s *Service) GetAll(ctx context.Context, companyID uuid.UUID, filter Filter) ([]Client, error) {
 	if filter.Type != "" && filter.Type != "PERSON" && filter.Type != "COMPANY" {
@@ -29,16 +33,15 @@ func (s *Service) GetByID(ctx context.Context, companyID, id uuid.UUID) (*Client
 	return s.repository.GetByID(ctx, companyID, id)
 }
 
-func clean(value **string) {
-	if *value == nil {
-		return
+func trimOptional(value *string) *string {
+	if value == nil {
+		return nil
 	}
-	text := strings.TrimSpace(**value)
+	text := strings.TrimSpace(*value)
 	if text == "" {
-		*value = nil
-	} else {
-		*value = &text
+		return nil
 	}
+	return &text
 }
 
 func validText(value *string, max int) bool {
@@ -55,9 +58,13 @@ func validEmail(value *string) bool {
 
 func validateClient(input *ClientInput) error {
 	input.Type = strings.ToUpper(strings.TrimSpace(input.Type))
-	for _, value := range []**string{&input.FirstName, &input.LastName, &input.MiddleName, &input.CompanyName, &input.Email, &input.Phone, &input.Description} {
-		clean(value)
-	}
+	input.FirstName = trimOptional(input.FirstName)
+	input.LastName = trimOptional(input.LastName)
+	input.MiddleName = trimOptional(input.MiddleName)
+	input.CompanyName = trimOptional(input.CompanyName)
+	input.Email = trimOptional(input.Email)
+	input.Phone = trimOptional(input.Phone)
+	input.Description = trimOptional(input.Description)
 	if input.Type != "PERSON" && input.Type != "COMPANY" {
 		return ErrInvalid
 	}
@@ -114,9 +121,10 @@ func (s *Service) GetContacts(ctx context.Context, companyID, id uuid.UUID) ([]C
 
 func validateContact(input *ContactInput) error {
 	input.FirstName = strings.TrimSpace(input.FirstName)
-	for _, value := range []**string{&input.LastName, &input.Position, &input.Email, &input.Phone} {
-		clean(value)
-	}
+	input.LastName = trimOptional(input.LastName)
+	input.Position = trimOptional(input.Position)
+	input.Email = trimOptional(input.Email)
+	input.Phone = trimOptional(input.Phone)
 	if input.FirstName == "" || utf8.RuneCountInString(input.FirstName) > 100 || !validText(input.LastName, 100) || !validText(input.Position, 150) || !validText(input.Phone, 50) || !validEmail(input.Email) {
 		return ErrInvalid
 	}
