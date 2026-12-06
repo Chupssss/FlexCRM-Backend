@@ -116,12 +116,19 @@ func TestClientsDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, err = db.Exec(ctx, `UPDATE users SET role='EMPLOYEE' WHERE id=$1`, user); err != nil {
+		t.Fatal(err)
+	}
+	adminUser := uuid.New()
+	if _, err = db.Exec(ctx, `INSERT INTO users (id,company_id,email,password_hash,first_name,role,is_active,created_at,updated_at) VALUES ($1,$2,'admin@example.test','test','Администратор','ADMIN',TRUE,NOW()-INTERVAL '1 day',NOW())`, adminUser, company); err != nil {
+		t.Fatal(err)
+	}
 	foreignClient := uuid.New()
 	if _, err = db.Exec(ctx, `INSERT INTO clients (id,company_id,created_by,client_type,first_name,last_name,created_at,updated_at) VALUES ($1,$2,$3,'PERSON','Другой','Клиент',NOW(),NOW())`, foreignClient, otherCompany, otherUser); err != nil {
 		t.Fatal(err)
 	}
 	manager := token.NewTokenManager("test-secret")
-	cookie, err := manager.CreateToken(user, company, "ADMIN", time.Now().Add(time.Hour))
+	cookie, err := manager.CreateToken(user, company, "EMPLOYEE", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -146,6 +153,13 @@ func TestClientsDatabase(t *testing.T) {
 	}
 	id := detail.ID
 	base := "/api/clients/" + id.String()
+	var createdBy uuid.UUID
+	if err = db.QueryRow(ctx, `SELECT created_by FROM clients WHERE id=$1`, id).Scan(&createdBy); err != nil {
+		t.Fatal(err)
+	}
+	if createdBy != user {
+		t.Fatal("created_by must be the signed-in employee, not the company admin")
+	}
 	if detail.FirstName == nil || *detail.FirstName != "Анна" || detail.Tags == nil || detail.Contacts == nil {
 		t.Fatalf("unexpected detail: %+v", detail)
 	}
@@ -193,6 +207,9 @@ func TestClientsDatabase(t *testing.T) {
 	if err = json.Unmarshal(request("POST", base+"/comments", `{"text":" Первый звонок "}`, 201), &comment); err != nil {
 		t.Fatal(err)
 	}
+	if comment.AuthorID != user {
+		t.Fatal("comment author must be the signed-in employee")
+	}
 	request("PUT", base+"/comments/"+comment.ID.String(), `{"text":"Договорились о встрече"}`, 200)
 	if err = json.Unmarshal(request("GET", base, "", 200), &detail); err != nil {
 		t.Fatal(err)
@@ -231,8 +248,13 @@ func TestClientsDatabase(t *testing.T) {
 	if err = json.Unmarshal(request("GET", "/api/users/options/", "", 200), &users); err != nil {
 		t.Fatal(err)
 	}
-	if len(users) != 1 || users[0].ID != user {
+	if len(users) != 2 {
 		t.Fatal("employee list includes inactive or foreign employees")
+	}
+	for _, option := range users {
+		if option.ID != user && option.ID != adminUser {
+			t.Fatal("employee option belongs to another company or is inactive")
+		}
 	}
 	request("GET", "/api/tags/", "", 200)
 	request("PUT", base+"/tags", `{"tag_ids":[]}`, 204)
