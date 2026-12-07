@@ -86,27 +86,28 @@ func (r *Repository) Update(
 
 	return &user, nil
 }
-func (r *Repository) GetAll(ctx context.Context, companyID uuid.UUID) ([]User, error) {
-	query := `
-	SELECT id, company_id, email, password_hash, first_name, last_name, role, is_active, created_at, updated_at
-	FROM users
-	WHERE company_id = $1
+func (r *Repository) GetAll(ctx context.Context, companyID uuid.UUID) ([]UserOption, error) {
+	const query = `
+		SELECT id, first_name, COALESCE(last_name, '')
+		FROM users
+		WHERE company_id = $1 AND is_active = TRUE
 	`
+
 	rows, err := r.db.Query(ctx, query, companyID)
 	if err != nil {
-
 		return nil, err
 	}
 	defer rows.Close()
-	var users []User
+
+	result := make([]UserOption, 0)
 	for rows.Next() {
-		var user User
-		if err := rows.Scan(&user.ID, &user.CompanyID, &user.Email, &user.Password_Hash, &user.First_Name, &user.Last_Name, &user.Role, &user.Is_active, &user.Created_at, &user.Updated_at); err != nil {
+		var user UserOption
+		if err := rows.Scan(&user.ID, &user.FirstName, &user.LastName); err != nil {
 			return nil, err
 		}
-		users = append(users, user)
+		result = append(result, user)
 	}
-	return users, nil
+	return result, rows.Err()
 }
 func (r *Repository) GetById(ctx context.Context, ID uuid.UUID, companyID uuid.UUID) (*User, error) {
 	query := `
