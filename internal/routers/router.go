@@ -49,9 +49,20 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	mux.Handle("GET /api/general/{$}", generalHandler)
 
 	// Сделки
-	dealsHandler := middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.DealsHandler.GetBoard))
-	mux.Handle("GET /api/deals", dealsHandler)
-	mux.Handle("GET /api/deals/{$}", dealsHandler)
+	dealRoutes := []struct {
+		pattern string
+		handler http.HandlerFunc
+	}{
+		{"GET /api/deals", deps.DealsHandler.GetBoard},
+		{"PATCH /api/deals/{id}", deps.DealsHandler.Update},
+		{"PATCH /api/deals/{id}/stage", deps.DealsHandler.MoveStage},
+		{"DELETE /api/deals/{id}", deps.DealsHandler.Delete},
+	}
+	for _, route := range dealRoutes {
+		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		mux.Handle(route.pattern, handler)
+		mux.Handle(route.pattern+"/{$}", handler)
+	}
 
 	// Clients
 	h := deps.ClientsHandler

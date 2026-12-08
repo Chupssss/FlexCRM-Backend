@@ -2,8 +2,11 @@ package deals
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -88,4 +91,96 @@ func (r *PostgresRepository) GetBoard(ctx context.Context, companyID uuid.UUID) 
 		return nil, err
 	}
 	return result, nil
+}
+
+func (r *PostgresRepository) Update(ctx context.Context, companyID, id uuid.UUID, input UpdateRequest) (*MutationResponse, error) {
+	return r.updateDeal(ctx, companyID, id, `
+		UPDATE deals AS d
+		SET title = CASE WHEN $3::boolean THEN $4 ELSE d.title END,
+		    description = CASE WHEN $5::boolean THEN $6 ELSE d.description END,
+		    amount = CASE WHEN $7::boolean THEN $8::numeric ELSE d.amount END,
+		    currency = CASE WHEN $9::boolean THEN $10 ELSE d.currency END,
+		    expected_close_at = CASE WHEN $11::boolean THEN $12 ELSE d.expected_close_at END,
+		    client_id = CASE WHEN $13::boolean THEN $14 ELSE d.client_id END,
+		    responsible_user_id = CASE WHEN $15::boolean THEN $16 ELSE d.responsible_user_id END,
+		    updated_at = clock_timestamp()
+		WHERE d.company_id = $1 AND d.id = $2
+		  AND (NOT $13 OR EXISTS (SELECT 1 FROM clients WHERE company_id = d.company_id AND id = $14))
+		  AND (NOT $15 OR $16::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE company_id = d.company_id AND id = $16))
+	`,
+		input.Title.Set, input.Title.Value, input.Description.Set, input.Description.Value,
+		input.Amount.Set, input.Amount.Value, input.Currency.Set, input.Currency.Value,
+		input.ExpectedCloseAt.Set, input.ExpectedCloseAt.Value, input.ClientID.Set, input.ClientID.Value,
+		input.ResponsibleUserID.Set, input.ResponsibleUserID.Value,
+	)
+}
+
+func (r *PostgresRepository) MoveStage(ctx context.Context, companyID, id, stageID uuid.UUID) (*MutationResponse, error) {
+	return r.updateDeal(ctx, companyID, id, `
+		UPDATE deals AS d
+		SET stage_id = $3, updated_at = clock_timestamp()
+		WHERE d.company_id = $1 AND d.id = $2
+		  AND EXISTS (
+		      SELECT 1 FROM pipeline_stages AS s
+		      JOIN pipelines AS p ON p.id = s.pipeline_id
+		      WHERE s.id = $3 AND s.pipeline_id = d.pipeline_id AND p.company_id = d.company_id
+		  )
+	`, stageID)
+}
+
+func (r *PostgresRepository) updateDeal(ctx context.Context, companyID, id uuid.UUID, query string, args ...any) (*MutationResponse, error) {
+	var result MutationResponse
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		// Блокировка отделяет отсутствие сделки от неверной связанной записи
+		// и не даёт параллельному удалению вмешаться между проверкой и обновлением.
+		var lockedID uuid.UUID
+		err := tx.QueryRow(ctx, `SELECT id FROM deals WHERE company_id = $1 AND id = $2 FOR UPDATE`, companyID, id).Scan(&lockedID)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errDealNotFound
+		}
+		if err != nil {
+			return err
+		}
+
+		params := append([]any{companyID, id}, args...)
+		err = tx.QueryRow(ctx, query+`
+			RETURNING id, title, description, amount, currency, expected_close_at,
+			          client_id, responsible_user_id, pipeline_id, stage_id, updated_at
+		`, params...).Scan(
+			&result.ID, &result.Title, &result.Description, &result.Amount, &result.Currency, &result.ExpectedCloseAt,
+			&result.ClientID, &result.ResponsibleUserID, &result.PipelineID, &result.StageID, &result.UpdatedAt,
+		)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return errRelatedNotFound
+		}
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
+func (r *PostgresRepository) Delete(ctx context.Context, companyID, id uuid.UUID) error {
+	var deleted bool
+	err := r.db.QueryRow(ctx, `
+		WITH deleted AS (
+		    DELETE FROM deals WHERE company_id = $1 AND id = $2 RETURNING id, company_id
+		), removed_comments AS (
+		    DELETE FROM comments AS c USING deleted AS d
+		    WHERE c.deal_id = d.id AND c.company_id = d.company_id
+		)
+		SELECT EXISTS (SELECT 1 FROM deleted)
+	`, companyID, id).Scan(&deleted)
+	var dbErr *pgconn.PgError
+	if errors.As(err, &dbErr) && dbErr.ConstraintName == "tasks_deal_id_fkey" {
+		return errLinkedTasks
+	}
+	if err != nil {
+		return err
+	}
+	if !deleted {
+		return errDealNotFound
+	}
+	return nil
 }

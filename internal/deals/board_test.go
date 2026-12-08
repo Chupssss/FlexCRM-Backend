@@ -19,7 +19,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func TestDealsBoardPostgres(t *testing.T) {
+func TestDealsPostgres(t *testing.T) {
 	url := os.Getenv("TEST_DATABASE_URL")
 	if url == "" {
 		t.Skip("set TEST_DATABASE_URL to run PostgreSQL integration test")
@@ -85,9 +85,9 @@ func TestDealsBoardPostgres(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	get := func(path, accessToken string, wantStatus int) *httptest.ResponseRecorder {
+	request := func(method, path, body, accessToken string, wantStatus int) *httptest.ResponseRecorder {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, path, nil)
+		req := httptest.NewRequest(method, path, strings.NewReader(body))
 		if accessToken != "" {
 			req.AddCookie(&http.Cookie{Name: "access-token", Value: accessToken})
 		}
@@ -97,6 +97,10 @@ func TestDealsBoardPostgres(t *testing.T) {
 			t.Fatalf("status %d, want %d: %s", res.Code, wantStatus, res.Body)
 		}
 		return res
+	}
+	get := func(path, accessToken string, wantStatus int) *httptest.ResponseRecorder {
+		t.Helper()
+		return request(http.MethodGet, path, "", accessToken, wantStatus)
 	}
 	get("/api/deals/", "", http.StatusUnauthorized)
 	get("/api/deals/", "invalid", http.StatusUnauthorized)
@@ -156,5 +160,113 @@ func TestDealsBoardPostgres(t *testing.T) {
 		companyDeal.Client.FirstName != nil || companyDeal.Client.LastName != nil || companyDeal.Amount != nil ||
 		companyDeal.ResponsibleUserName == nil || *companyDeal.ResponsibleUserName != "Alex" {
 		t.Fatalf("company deal: %+v", companyDeal)
+	}
+
+	dealPath := "/api/deals/" + personDeal.ID.String()
+	stagePath := dealPath + "/stage"
+	patch := func(path, body string, status int) *httptest.ResponseRecorder {
+		t.Helper()
+		return request(http.MethodPatch, path, body, cookie, status)
+	}
+	decodeDeal := func(res *httptest.ResponseRecorder) deals.MutationResponse {
+		t.Helper()
+		var deal deals.MutationResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &deal); err != nil {
+			t.Fatal(err)
+		}
+		return deal
+	}
+	request(http.MethodPatch, dealPath, `{"title":"Updated"}`, "", http.StatusUnauthorized)
+	request(http.MethodDelete, dealPath, "", "", http.StatusUnauthorized)
+	patch("/api/deals/invalid", `{"title":"Updated"}`, http.StatusBadRequest)
+	for _, invalid := range []string{
+		`{}`, `{"title":null}`, `{"client_id":null}`, `{"currency":"usd"}`, `{"amount":-1}`,
+		`{"amount":12.345}`, `{"company_id":null}`, `{"title":"Updated"} {}`,
+	} {
+		patch(dealPath, invalid, http.StatusBadRequest)
+	}
+	patch(dealPath, `{"title":"Should not be saved","client_id":"`+foreignClient.String()+`"}`, http.StatusNotFound)
+	patch(dealPath, `{"responsible_user_id":"`+foreignUser.String()+`"}`, http.StatusNotFound)
+
+	otherCookie, err := manager.CreateToken(foreignUser, foreignCompany, "ADMIN", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(http.MethodPatch, dealPath, `{"title":"Forbidden"}`, otherCookie, http.StatusNotFound)
+	request(http.MethodPatch, stagePath, `{"stage_id":"`+emptyStage.String()+`"}`, otherCookie, http.StatusNotFound)
+	request(http.MethodDelete, dealPath, "", otherCookie, http.StatusNotFound)
+
+	updated := decodeDeal(patch(dealPath, `{"amount":0,"description":"Follow up","currency":"USD",
+		"expected_close_at":"2026-12-10T12:30:00Z","client_id":"`+companyClient.String()+`",
+		"responsible_user_id":"`+user.String()+`"}`, http.StatusOK))
+	if updated.ID != personDeal.ID || updated.Title != personDeal.Title ||
+		updated.Amount == nil || *updated.Amount != 0 || updated.Currency != "USD" ||
+		updated.Description == nil || *updated.Description != "Follow up" ||
+		updated.ExpectedCloseAt == nil || !updated.ExpectedCloseAt.Equal(time.Date(2026, 12, 10, 12, 30, 0, 0, time.UTC)) ||
+		updated.ClientID != companyClient || updated.ResponsibleUserID == nil || *updated.ResponsibleUserID != user ||
+		updated.PipelineID != pipeline || updated.StageID != firstStage || updated.UpdatedAt.IsZero() {
+		t.Fatalf("edited deal: %+v", updated)
+	}
+
+	updated = decodeDeal(patch(dealPath, `{"title":"Updated","description":null,"amount":null,
+		"expected_close_at":null,"responsible_user_id":null}`, http.StatusOK))
+	if updated.Title != "Updated" || updated.Description != nil || updated.Amount != nil ||
+		updated.ExpectedCloseAt != nil || updated.ResponsibleUserID != nil || updated.ClientID != companyClient {
+		t.Fatalf("nullable fields: %+v", updated)
+	}
+	otherStage := uuid.New()
+	exec(`INSERT INTO pipeline_stages(id,pipeline_id,name,position,stage_type,created_at,updated_at)
+		VALUES($1,$2,'Elsewhere',1,'OPEN',NOW(),NOW())`, otherStage, emptyPipeline)
+	patch(stagePath, `{"stage_id":"`+otherStage.String()+`"}`, http.StatusNotFound)
+	patch(stagePath, `{"stage_id":null}`, http.StatusBadRequest)
+	moved := decodeDeal(patch(stagePath+"/", `{"stage_id":"`+emptyStage.String()+`"}`, http.StatusOK))
+	if moved.StageID != emptyStage || moved.PipelineID != pipeline || moved.Title != "Updated" {
+		t.Fatalf("moved deal: %+v", moved)
+	}
+
+	taskID, commentID := uuid.New(), uuid.New()
+	exec(`INSERT INTO tasks(id,company_id,created_by,deal_id,title,status,priority,created_at,updated_at)
+		VALUES($1,$2,$3,$4,'Follow up','OPEN','HIGH',NOW(),NOW())`, taskID, company, user, personDeal.ID)
+	exec(`INSERT INTO comments(id,company_id,author_id,deal_id,text,created_at,updated_at)
+		VALUES($1,$2,$3,$4,'Comment',NOW(),NOW())`, commentID, company, user, personDeal.ID)
+	commentExists := func() bool {
+		t.Helper()
+		var exists bool
+		if err := pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM comments WHERE id = $1)`, commentID).Scan(&exists); err != nil {
+			t.Fatal(err)
+		}
+		return exists
+	}
+	conflict := request(http.MethodDelete, dealPath, "", cookie, http.StatusConflict)
+	if !strings.Contains(conflict.Body.String(), "DEAL_HAS_LINKED_TASKS") || !commentExists() {
+		t.Fatalf("delete conflict: %s", conflict.Body)
+	}
+
+	boardAfter := func() deals.BoardPipeline {
+		t.Helper()
+		var data deals.BoardResponse
+		res := get("/api/deals/", cookie, http.StatusOK)
+		if err := json.Unmarshal(res.Body.Bytes(), &data); err != nil {
+			t.Fatal(err)
+		}
+		return data.Pipelines[0]
+	}
+	afterMove := boardAfter()
+	if afterMove.DealCount != 2 || afterMove.Stages[0].DealCount != 1 || afterMove.Stages[1].DealCount != 1 ||
+		afterMove.Stages[1].Deals[0].ID != personDeal.ID {
+		t.Fatalf("board after move and blocked delete: %+v", afterMove)
+	}
+	exec(`DELETE FROM tasks WHERE id=$1`, taskID)
+	deleted := request(http.MethodDelete, dealPath, "", cookie, http.StatusNoContent)
+	if deleted.Body.Len() != 0 {
+		t.Fatalf("delete response body: %s", deleted.Body)
+	}
+	request(http.MethodDelete, dealPath, "", cookie, http.StatusNotFound)
+	afterDelete := boardAfter()
+	if afterDelete.DealCount != 1 || afterDelete.Stages[1].DealCount != 0 {
+		t.Fatalf("board after delete: %+v", afterDelete)
+	}
+	if commentExists() {
+		t.Fatal("comment remains after deal deletion")
 	}
 }
