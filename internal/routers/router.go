@@ -5,6 +5,7 @@ import (
 
 	"FlexCRM-Backend/internal/auth"
 	"FlexCRM-Backend/internal/clients"
+	"FlexCRM-Backend/internal/deals"
 	"FlexCRM-Backend/internal/general"
 	"FlexCRM-Backend/internal/health"
 	"FlexCRM-Backend/internal/middleware"
@@ -15,6 +16,7 @@ import (
 
 type Dependencies struct {
 	GeneralHandler   *general.Handler
+	DealsHandler     *deals.Handler
 	HealthHandler    *health.Handler
 	AuthHandler      *auth.Handler
 	ClientsHandler   *clients.Handler
@@ -45,6 +47,11 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	generalHandler := middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.GeneralHandler.Get))
 	mux.Handle("GET /api/general", generalHandler)
 	mux.Handle("GET /api/general/{$}", generalHandler)
+
+	// Сделки
+	dealsHandler := middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.DealsHandler.GetBoard))
+	mux.Handle("GET /api/deals", dealsHandler)
+	mux.Handle("GET /api/deals/{$}", dealsHandler)
 
 	// Clients
 	h := deps.ClientsHandler

@@ -10,6 +10,7 @@ import (
 	"FlexCRM-Backend/internal/auth"
 	"FlexCRM-Backend/internal/clients"
 	"FlexCRM-Backend/internal/config"
+	"FlexCRM-Backend/internal/deals"
 	"FlexCRM-Backend/internal/general"
 	"FlexCRM-Backend/internal/health"
 	"FlexCRM-Backend/internal/pipelines"
@@ -88,9 +89,15 @@ func main() {
 	generalService := general.NewService(generalRepository)
 	generalHandler := general.NewHandler(generalService)
 
+	// Сделки
+	dealsRepository := deals.NewRepository(dbConnect)
+	dealsService := deals.NewService(dealsRepository)
+	dealsHandler := deals.NewHandler(dealsService)
+
 	// Регистрация маршрутов
 	routers.SetupRouter(mux, routers.Dependencies{
 		GeneralHandler:   generalHandler,
+		DealsHandler:     dealsHandler,
 		HealthHandler:    healthHandler,
 		AuthHandler:      authHandler,
 		ClientsHandler:   clientsHandler,
