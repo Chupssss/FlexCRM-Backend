@@ -1861,7 +1861,7 @@ components:
           example: Переговоры
         position:
           type: integer
-          minimum: 1
+          minimum: 0
           description: Позиция стадии внутри воронки
           example: 2
         deal_count:
@@ -1953,15 +1953,17 @@ components:
           example: COMPANY
         first_name:
           type: string
+          nullable: true
           minLength: 1
           maxLength: 100
-          description: Имя физического лица или представителя юридического лица
+          description: Имя физического лица или представителя юридического лица. Может быть null, если данные представителя не указаны.
           example: Алексей
         last_name:
           type: string
+          nullable: true
           minLength: 1
           maxLength: 100
-          description: Фамилия физического лица или представителя юридического лица
+          description: Фамилия физического лица или представителя юридического лица. Может быть null, если данные представителя не указаны.
           example: Сидоров
         company_name:
           type: string
