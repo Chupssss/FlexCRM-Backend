@@ -316,7 +316,7 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	if user.Email == "" || user.First_name == "" || user.Last_name == "" || user.Password == "" || user.Role == "" {
 		apperr := customerror.AppError{HTTPStatus: 400, Code: "VALIDATION_ERROR", Message: "Проверьте данные пользователя"}
 		customerror.SendError(w, &apperr)
-		log.Printf("error: invalid user data")
+		log.Printf("error: invalid user data: %v", err)
 		return
 	}
 	user_id, err := h.service.RegisterUser(ctx, &user, current_user.Company_id)

@@ -18,3 +18,9 @@ type User struct {
 	Created_at    time.Time
 	Updated_at    time.Time
 }
+
+type UserOption struct {
+	ID        uuid.UUID `json:"id"`
+	FirstName string    `json:"first_name"`
+	LastName  string    `json:"last_name"`
+}

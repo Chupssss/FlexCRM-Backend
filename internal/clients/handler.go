@@ -15,11 +15,20 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-var demoCompanyID = uuid.MustParse("11111111-1111-1111-1111-111111111111")
-
 type Handler struct{ service *Service }
 
-func NewHandler(service *Service) *Handler { return &Handler{service: service} }
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+func currentUser(w http.ResponseWriter, r *http.Request) (middleware.CurrentUser, bool) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok || user.Company_id == uuid.Nil || user.User_id == uuid.Nil {
+		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется авторизация")
+		return middleware.CurrentUser{}, false
+	}
+	return user, true
+}
 
 func writeJSON(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
@@ -80,6 +89,10 @@ func pathID(w http.ResponseWriter, r *http.Request, key string) (uuid.UUID, bool
 }
 
 func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	filter := Filter{Search: strings.TrimSpace(r.URL.Query().Get("q")), Type: r.URL.Query().Get("client_type")}
 	if value := r.URL.Query().Get("responsible_user_id"); value != "" {
 		id, err := uuid.Parse(value)
@@ -89,7 +102,7 @@ func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
 		}
 		filter.ResponsibleID = &id
 	}
-	data, err := h.service.GetAll(r.Context(), demoCompanyID, filter)
+	data, err := h.service.GetAll(r.Context(), user.Company_id, filter)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -98,11 +111,11 @@ func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
-	user, authorized := middleware.UserFromContext(r.Context())
-	if !authorized || user.Company_id == uuid.Nil || user.User_id == uuid.Nil {
-		writeError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется авторизация")
+	user, authorized := currentUser(w, r)
+	if !authorized {
 		return
 	}
+
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()
 	id, ok := pathID(w, r, "id")
@@ -123,19 +136,27 @@ func (h *Handler) GetByID(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	var input ClientInput
 	if !readJSON(w, r, &input) {
 		return
 	}
-	data, err := h.service.Create(r.Context(), demoCompanyID, input)
+	data, err := h.service.Create(r.Context(), user.Company_id, user.User_id, input)
 	if err != nil {
 		handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusCreated, data)
+	writeJSON(w, http.StatusCreated, profileFromDetail(data))
 }
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
@@ -144,20 +165,24 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
-	data, err := h.service.Update(r.Context(), demoCompanyID, id, input)
+	data, err := h.service.Update(r.Context(), user.Company_id, id, input)
 	if err != nil {
 		handleError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, data)
+	writeJSON(w, http.StatusOK, profileFromDetail(data))
 }
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	if err := h.service.Delete(r.Context(), demoCompanyID, id); err != nil {
+	if err := h.service.Delete(r.Context(), user.Company_id, id); err != nil {
 		handleError(w, err)
 		return
 	}
@@ -165,7 +190,11 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
-	data, err := h.service.GetUsers(r.Context(), demoCompanyID)
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
+	data, err := h.service.GetUsers(r.Context(), user.Company_id)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -174,11 +203,15 @@ func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetContacts(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	data, err := h.service.GetContacts(r.Context(), demoCompanyID, id)
+	data, err := h.service.GetContacts(r.Context(), user.Company_id, id)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -187,6 +220,10 @@ func (h *Handler) GetContacts(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SaveContact(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	clientID, ok := pathID(w, r, "id")
 	if !ok {
 		return
@@ -204,7 +241,7 @@ func (h *Handler) SaveContact(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
-	data, err := h.service.SaveContact(r.Context(), demoCompanyID, clientID, id, input)
+	data, err := h.service.SaveContact(r.Context(), user.Company_id, clientID, id, input)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -213,6 +250,10 @@ func (h *Handler) SaveContact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	clientID, ok := pathID(w, r, "id")
 	if !ok {
 		return
@@ -221,7 +262,7 @@ func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteContact(r.Context(), demoCompanyID, clientID, id); err != nil {
+	if err := h.service.DeleteContact(r.Context(), user.Company_id, clientID, id); err != nil {
 		handleError(w, err)
 		return
 	}
@@ -229,11 +270,15 @@ func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetComments(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	data, err := h.service.GetComments(r.Context(), demoCompanyID, id)
+	data, err := h.service.GetComments(r.Context(), user.Company_id, id)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -242,6 +287,10 @@ func (h *Handler) GetComments(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SaveComment(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	clientID, ok := pathID(w, r, "id")
 	if !ok {
 		return
@@ -261,7 +310,7 @@ func (h *Handler) SaveComment(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
-	data, err := h.service.SaveComment(r.Context(), demoCompanyID, clientID, id, input.Text)
+	data, err := h.service.SaveComment(r.Context(), user.Company_id, user.User_id, clientID, id, input.Text)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -270,6 +319,10 @@ func (h *Handler) SaveComment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) DeleteComment(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	clientID, ok := pathID(w, r, "id")
 	if !ok {
 		return
@@ -278,7 +331,7 @@ func (h *Handler) DeleteComment(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.service.DeleteComment(r.Context(), demoCompanyID, clientID, id); err != nil {
+	if err := h.service.DeleteComment(r.Context(), user.Company_id, clientID, id); err != nil {
 		handleError(w, err)
 		return
 	}
@@ -286,7 +339,11 @@ func (h *Handler) DeleteComment(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetTags(w http.ResponseWriter, r *http.Request) {
-	data, err := h.service.GetTags(r.Context(), demoCompanyID)
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
+	data, err := h.service.GetTags(r.Context(), user.Company_id)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -295,13 +352,17 @@ func (h *Handler) GetTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) CreateTag(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	var input struct {
 		Name string `json:"name"`
 	}
 	if !readJSON(w, r, &input) {
 		return
 	}
-	data, err := h.service.CreateTag(r.Context(), demoCompanyID, input.Name)
+	data, err := h.service.CreateTag(r.Context(), user.Company_id, input.Name)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -310,11 +371,15 @@ func (h *Handler) CreateTag(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) GetClientTags(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	data, err := h.service.GetClientTags(r.Context(), demoCompanyID, id)
+	data, err := h.service.GetClientTags(r.Context(), user.Company_id, id)
 	if err != nil {
 		handleError(w, err)
 		return
@@ -323,6 +388,10 @@ func (h *Handler) GetClientTags(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) SetTags(w http.ResponseWriter, r *http.Request) {
+	user, authorized := currentUser(w, r)
+	if !authorized {
+		return
+	}
 	id, ok := pathID(w, r, "id")
 	if !ok {
 		return
@@ -333,7 +402,7 @@ func (h *Handler) SetTags(w http.ResponseWriter, r *http.Request) {
 	if !readJSON(w, r, &input) {
 		return
 	}
-	if err := h.service.SetTags(r.Context(), demoCompanyID, id, input.Tags); err != nil {
+	if err := h.service.SetTags(r.Context(), user.Company_id, id, input.Tags); err != nil {
 		handleError(w, err)
 		return
 	}

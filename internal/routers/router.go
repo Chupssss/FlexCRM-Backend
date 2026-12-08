@@ -91,10 +91,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	for _, prefix := range []string{"/api/clients", "/api/v1/clients"} {
 		for _, route := range clientRoutes {
-			var handler http.Handler = route.handler
-			if route.method == "GET" && route.path == "/{id}" {
-				handler = middleware.Auth(deps.Tokenmanager)(handler)
-			}
+			handler := middleware.Auth(deps.Tokenmanager)(route.handler)
 			mux.Handle(
 				route.method+" "+prefix+route.path,
 				handler,
@@ -138,16 +135,23 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		}
 	}
 
-	// Tags
 	for _, prefix := range []string{"/api", "/api/v1"} {
-		mux.HandleFunc("GET "+prefix+"/tags", h.GetTags)
-		mux.HandleFunc("GET "+prefix+"/tags/{$}", h.GetTags)
-		mux.HandleFunc("POST "+prefix+"/tags", h.CreateTag)
-		mux.HandleFunc("POST "+prefix+"/tags/{$}", h.CreateTag)
+		mux.Handle("GET "+prefix+"/users/options", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/users/options/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/tags", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetTags)))
+		mux.Handle("GET "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetTags)))
+		mux.Handle("POST "+prefix+"/tags", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("POST "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
 	}
 
 	mux.Handle(
 		"GET /api/v1/pipelines/options",
 		middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.PipelinesHandler.Get_Option)),
+	)
+	mux.Handle(
+		"GET /api/v1/pipelines/{id}/stages",
+		middleware.Auth(deps.Tokenmanager)(
+			http.HandlerFunc(deps.PipelinesHandler.Get_Stages),
+		),
 	)
 }

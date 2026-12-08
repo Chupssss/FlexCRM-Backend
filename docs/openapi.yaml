@@ -42,7 +42,7 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
             example:
               company_name: ООО Ромашка
-              email: admin\@flexcrm.ru
+              email: admin@flexcrm.ru
               password: StrongPassword123!
               first_name: Булат
               last_name: Ахметов
@@ -217,7 +217,7 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
             example:
-              email: user\@flexcrm.ru
+              email: user@flexcrm.ru
               password: StrongPassword123!
       responses:
         '200':
@@ -506,7 +506,7 @@ paths:
                     first_name: Алексей
                     last_name: Сидоров
                     company_name: null
-                    email: alexey\@example.com
+                    email: alexey@example.com
                     phone: '+79995554433'
                     responsible_user_name: Булат Ахметов
                   - id: 78aa9c44-8a52-49e8-8281-751acef4032e
@@ -514,7 +514,7 @@ paths:
                     first_name: Иван
                     last_name: Петров
                     company_name: ООО Ромашка
-                    email: ivan.petrov\@romashka.ru
+                    email: ivan.petrov@romashka.ru
                     phone: '+74951234567'
                     responsible_user_name: Анна Смирнова
                   - id: b59cd2b3-9652-40a8-885f-b79664560727
@@ -528,6 +528,12 @@ paths:
                 emptyList:
                   summary: Клиенты отсутствуют
                   value: []
+        '400':
+          description: Некорректный фильтр
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Пользователь не авторизован или токен недействителен
           content:
@@ -546,6 +552,69 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить список клиентов
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+        description: Поиск по имени, компании, email и телефону
+      - name: client_type
+        in: query
+        schema:
+          type: string
+          enum:
+          - PERSON
+          - COMPANY
+      - name: responsible_user_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+      - Clients
+      summary: Добавить клиента
+      operationId: createClient
+      security:
+      - accessCookieAuth: []
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientDetail'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientInput'
+      description: Компания и created_by берутся из текущей сессии. Имя и фамилия обязательны для обоих типов. Для COMPANY нужно company_name; для PERSON оно должно отсутствовать или быть null.
   /api/clients/{id}/:
     get:
       tags:
@@ -601,7 +670,7 @@ paths:
                     last_name: Сидоров
                     company_name: null
                     phone: '+79995554433'
-                    email: alexey\@example.com
+                    email: alexey@example.com
                     responsible_user_name: Булат Ахметов
                     description: Заинтересован в услугах компании
                     last_comment: null
@@ -617,7 +686,7 @@ paths:
                     last_name: Петров
                     company_name: ООО Ромашка
                     phone: '+74951234567'
-                    email: info\@romashka.ru
+                    email: info@romashka.ru
                     responsible_user_name: Анна Смирнова
                     description: Компания занимается поставкой оборудования
                     last_comment:
@@ -632,13 +701,13 @@ paths:
                       first_name: Мария
                       last_name: Соколова
                       phone: '+79990002233'
-                      email: maria\@romashka.ru
+                      email: maria@romashka.ru
                       position: Бухгалтер
                     - id: 00000000-0000-4000-8000-000000000002
                       first_name: Алексей
                       last_name: Орлов
                       phone: '+79990003344'
-                      email: alexey\@romashka.ru
+                      email: alexey@romashka.ru
                       position: Менеджер по закупкам
         '400':
           description: Идентификатор клиента имеет некорректный формат
@@ -676,18 +745,747 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить профиль клиента
+    put:
+      tags:
+      - Clients
+      summary: Обновить клиента
+      operationId: updateClient
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientDetail'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientInput'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: 'Полная замена редактируемых полей: пропущенные необязательные поля очищаются. Контакты, комментарии и теги меняются отдельными запросами. Для смены COMPANY на PERSON сначала удалите контакты.'
+    delete:
+      tags:
+      - Clients
+      summary: Удалить клиента
+      operationId: deleteClient
+      security:
+      - accessCookieAuth: []
+      responses:
+        '204':
+          description: Успешно
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: У клиента есть связанные сделки или задачи
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: При наличии сделок или задач удаление запрещено. Иначе удаляются клиент, его контакты, комментарии, связи с тегами и история CLIENT. Сами теги остаются.
+  /api/clients/{id}/contacts/:
+    get:
+      tags:
+      - Clients
+      summary: Получить все контакты клиента
+      operationId: getClientContacts
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ContactRecord'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: Все контакты, включая основной. В профиле основной контакт исключается из contacts.
+    post:
+      tags:
+      - Clients
+      summary: Добавить контакт
+      operationId: createClientContacts
+      security:
+      - accessCookieAuth: []
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRecord'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInput'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: Только для COMPANY. Для основного контакта обязательна фамилия. is_primary=true снимает флаг с предыдущего основного контакта и обновляет имя представителя в карточке.
+  /api/clients/{id}/contacts/{contact_id}/:
+    put:
+      tags:
+      - Clients
+      summary: Изменить контакт
+      operationId: updateClientContacts
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRecord'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ContactInput'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: contact_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags:
+      - Clients
+      summary: Удалить контакт
+      operationId: deleteClientContacts
+      security:
+      - accessCookieAuth: []
+      responses:
+        '204':
+          description: Успешно
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: contact_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/clients/{id}/comments/:
+    get:
+      tags:
+      - Clients
+      summary: Получить комментарии клиента
+      operationId: getClientComments
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClientComment'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      tags:
+      - Clients
+      summary: Добавить комментарий
+      operationId: createClientComments
+      security:
+      - accessCookieAuth: []
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientComment'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: Автор нового комментария — текущий пользователь. При редактировании автор не меняется.
+  /api/clients/{id}/comments/{comment_id}/:
+    put:
+      tags:
+      - Clients
+      summary: Изменить комментарий
+      operationId: updateClientComments
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientComment'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CommentInput'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: comment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags:
+      - Clients
+      summary: Удалить комментарий
+      operationId: deleteClientComments
+      security:
+      - accessCookieAuth: []
+      responses:
+        '204':
+          description: Успешно
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: comment_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+  /api/clients/{id}/tags/:
+    get:
+      tags:
+      - Clients
+      summary: Получить теги клиента с ID
+      operationId: getClientTags
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClientTag'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    put:
+      tags:
+      - Clients
+      summary: Заменить теги клиента
+      operationId: setClientTags
+      security:
+      - accessCookieAuth: []
+      responses:
+        '204':
+          description: Успешно
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientTagsInput'
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      description: Теги должны принадлежать текущей компании. [] очищает список. Повторяющиеся ID игнорируются.
+  /api/tags/:
+    get:
+      tags:
+      - Clients
+      summary: Получить теги компании
+      operationId: getCompanyTags
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ClientTag'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+      - Clients
+      summary: Добавить тег
+      operationId: createCompanyTag
+      security:
+      - accessCookieAuth: []
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClientTag'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClientTagInput'
+      description: Если тег с таким названием уже есть (без учёта регистра), возвращается существующая запись.
+  /api/users/options/:
+    get:
+      tags:
+      - Users
+      summary: Получить активных сотрудников для выбора ответственного
+      operationId: getUserOptions
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserOption'
+        '400':
+          description: Некорректные данные
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Запись не найдена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      description: Только активные сотрудники компании текущего пользователя. Полный список сотрудников остаётся по адресу /api/users/.
   /api/users/:
     get:
       tags:
       - Users
-      summary: Получить сотрудников для выбора ответственного
-      description: '
-
-        Возвращает активных сотрудников компании текущего пользователя.
-
-        Используется для заполнения выпадающего списка ответственных при создании сделки.
-
-        '
+      summary: Получить список сотрудников
+      description: Полный список сотрудников компании, включая неактивных. Для выбора ответственного используйте /api/users/options/.
       operationId: getUsers
       security:
       - accessCookieAuth: []
@@ -699,14 +1497,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/UserOption'
-              example:
-              - id: 00000000-0000-4000-8000-000000000011
-                first_name: Булат
-                last_name: Ахметов
-              - id: 00000000-0000-4000-8000-000000000012
-                first_name: Анна
-                last_name: Смирнова
+                  $ref: '#/components/schemas/UserRecord'
         '401':
           description: Пользователь не авторизован или токен недействителен
           content:
@@ -1231,7 +2022,7 @@ components:
           format: email
           maxLength: 255
           description: Email администратора новой компании
-          example: admin\@flexcrm.ru
+          example: admin@flexcrm.ru
         password:
           type: string
           format: password
@@ -1318,7 +2109,7 @@ components:
           format: email
           maxLength: 255
           description: Email пользователя
-          example: user\@flexcrm.ru
+          example: user@flexcrm.ru
         password:
           type: string
           format: password
@@ -1395,7 +2186,7 @@ components:
           type: string
           format: email
           description: Email пользователя
-          example: user\@flexcrm.ru
+          example: user@flexcrm.ru
         first_name:
           type: string
           maxLength: 100
@@ -1542,12 +2333,14 @@ components:
           maxLength: 100
           description: Имя физического лица или представителя компании
           example: Иван
+          nullable: true
         last_name:
           type: string
           minLength: 1
           maxLength: 100
           description: Фамилия физического лица или представителя компании
           example: Петров
+          nullable: true
         company_name:
           type: string
           nullable: true
@@ -1560,7 +2353,7 @@ components:
           nullable: true
           maxLength: 255
           description: Электронная почта клиента или представителя компании
-          example: ivan.petrov\@romashka.ru
+          example: ivan.petrov@romashka.ru
         phone:
           type: string
           nullable: true
@@ -1607,12 +2400,14 @@ components:
           maxLength: 100
           description: Имя физического лица или представителя юридического лица
           example: Иван
+          nullable: true
         last_name:
           type: string
           minLength: 1
           maxLength: 100
           description: Фамилия физического лица или представителя юридического лица
           example: Петров
+          nullable: true
         company_name:
           type: string
           nullable: true
@@ -1631,7 +2426,7 @@ components:
           nullable: true
           maxLength: 255
           description: Электронная почта клиента или юридического лица
-          example: info\@romashka.ru
+          example: info@romashka.ru
         responsible_user_name:
           type: string
           nullable: true
@@ -1703,7 +2498,7 @@ components:
           nullable: true
           maxLength: 255
           description: Электронная почта сотрудника компании
-          example: maria\@romashka.ru
+          example: maria@romashka.ru
         position:
           type: string
           nullable: true
@@ -1755,6 +2550,7 @@ components:
           maxLength: 100
           description: Фамилия сотрудника
           example: Ахметов
+          nullable: true
     PipelineOption:
       type: object
       additionalProperties: false
@@ -2235,3 +3031,259 @@ components:
           - MANAGER
           - EMPLOYEE
           example: EMPLOYEE
+
+    ClientInput:
+      type: object
+      additionalProperties: false
+      required:
+      - client_type
+      - first_name
+      - last_name
+      properties:
+        client_type:
+          type: string
+          enum:
+          - PERSON
+          - COMPANY
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        last_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+        middle_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        company_name:
+          type: string
+          nullable: true
+          maxLength: 255
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 255
+        phone:
+          type: string
+          nullable: true
+          maxLength: 50
+        responsible_user_id:
+          type: string
+          format: uuid
+          nullable: true
+        description:
+          type: string
+          nullable: true
+          maxLength: 10000
+    ContactInput:
+      type: object
+      additionalProperties: false
+      required:
+      - first_name
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Имя сотрудника компании
+          example: Мария
+        last_name:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: Фамилия сотрудника компании
+          example: Соколова
+        phone:
+          type: string
+          nullable: true
+          maxLength: 50
+          description: Телефон сотрудника компании
+          example: '+79990002233'
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 255
+          description: Электронная почта сотрудника компании
+          example: maria@romashka.ru
+        position:
+          type: string
+          nullable: true
+          maxLength: 150
+          description: Должность сотрудника компании
+          example: Бухгалтер
+        is_primary:
+          type: boolean
+          default: false
+    ContactRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - first_name
+      - last_name
+      - phone
+      - email
+      - position
+      - is_primary
+      properties:
+        id:
+          type: string
+          format: uuid
+        first_name:
+          type: string
+          minLength: 1
+          maxLength: 100
+          description: Имя сотрудника компании
+          example: Мария
+        last_name:
+          type: string
+          nullable: true
+          maxLength: 100
+          description: Фамилия сотрудника компании
+          example: Соколова
+        phone:
+          type: string
+          nullable: true
+          maxLength: 50
+          description: Телефон сотрудника компании
+          example: '+79990002233'
+        email:
+          type: string
+          format: email
+          nullable: true
+          maxLength: 255
+          description: Электронная почта сотрудника компании
+          example: maria@romashka.ru
+        position:
+          type: string
+          nullable: true
+          maxLength: 150
+          description: Должность сотрудника компании
+          example: Бухгалтер
+        is_primary:
+          type: boolean
+          default: false
+    CommentInput:
+      type: object
+      additionalProperties: false
+      required:
+      - text
+      properties:
+        text:
+          type: string
+          minLength: 1
+          maxLength: 10000
+    ClientComment:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - author_id
+      - text
+      - author_name
+      - created_at
+      - updated_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        author_id:
+          type: string
+          format: uuid
+        text:
+          type: string
+          description: Текст последнего комментария
+          example: Отправили коммерческое предложение
+        author_name:
+          type: string
+          description: Полное имя автора комментария
+          example: Булат Ахметов
+        created_at:
+          type: string
+          format: date-time
+          description: Дата и время создания комментария
+          example: '2026-09-18T08:15:00Z'
+        updated_at:
+          type: string
+          format: date-time
+    ClientTag:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - name
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          maxLength: 100
+    ClientTagInput:
+      type: object
+      additionalProperties: false
+      required:
+      - name
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 100
+    ClientTagsInput:
+      type: object
+      additionalProperties: false
+      required:
+      - tag_ids
+      properties:
+        tag_ids:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+            format: uuid
+    UserRecord:
+      type: object
+      additionalProperties: false
+      required:
+      - ID
+      - CompanyID
+      - Email
+      - First_Name
+      - Last_Name
+      - Role
+      - Is_active
+      - Created_at
+      - Updated_at
+      properties:
+        ID:
+          type: string
+          format: uuid
+        CompanyID:
+          type: string
+          format: uuid
+        Email:
+          type: string
+          format: email
+        First_Name:
+          type: string
+        Last_Name:
+          type: string
+          nullable: true
+        Role:
+          type: string
+          enum:
+          - ADMIN
+          - MANAGER
+          - EMPLOYEE
+        Is_active:
+          type: boolean
+        Created_at:
+          type: string
+          format: date-time
+        Updated_at:
+          type: string
+          format: date-time
