@@ -28,6 +28,11 @@ func TestInvalidRequests(t *testing.T) {
 	}
 	mux := profileRouter(manager, clients.NewHandler(clients.NewService(nil)), lookupTestAdmin)
 	cases := []struct{ method, path, body string }{
+		{"POST", "/api/clients/", `{"client_type":"person","first_name":"Иван","last_name":"Петров"}`},
+		{"POST", "/api/clients/", `{"client_type":" PERSON ","first_name":"Иван","last_name":"Петров"}`},
+		{"POST", "/api/clients/11111111-1111-1111-1111-111111111111/contacts/", `{"first_name":"Иван","is_primary":null}`},
+		{"PUT", "/api/clients/11111111-1111-1111-1111-111111111111/contacts/22222222-2222-2222-2222-222222222222/", `{"first_name":"Иван","is_primary":null}`},
+		{"POST", "/api/clients/11111111-1111-1111-1111-111111111111/contacts/", `{"first_name":"Иван","unexpected":true}`},
 		{"GET", "/api/clients/not-a-uuid/", ""},
 		{"GET", "/api/v1/clients?responsible_user_id=bad", ""},
 		{"POST", "/api/clients/", `{"client_type":"PERSON","first_name":"Иван"}`},

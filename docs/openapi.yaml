@@ -3412,6 +3412,7 @@ components:
 
     ClientInput:
       type: object
+      description: Строковые поля, кроме client_type, обрезаются по краям до проверки. Пустые необязательные строки становятся null. Имя и фамилия не могут состоять из пробелов. Для COMPANY обязательно непустое company_name; для PERSON название должно отсутствовать или быть пустым.
       additionalProperties: false
       required:
       - client_type
@@ -3458,6 +3459,7 @@ components:
           maxLength: 10000
     ContactInput:
       type: object
+      description: Строки обрезаются по краям до проверки. Имя не может состоять из пробелов, пустые необязательные строки становятся null. При is_primary=true обязательна непустая фамилия. PUT полностью заменяет поля контакта; пропущенный is_primary становится false. Явное null для is_primary запрещено.
       additionalProperties: false
       required:
       - first_name
@@ -3547,6 +3549,7 @@ components:
           default: false
     CommentInput:
       type: object
+      description: Текст обрезается по краям до проверки и не может состоять из пробелов.
       additionalProperties: false
       required:
       - text
@@ -3603,6 +3606,7 @@ components:
           maxLength: 100
     ClientTagInput:
       type: object
+      description: Название обрезается по краям до проверки и не может состоять из пробелов.
       additionalProperties: false
       required:
       - name

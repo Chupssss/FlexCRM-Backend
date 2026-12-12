@@ -57,7 +57,6 @@ func validEmail(value *string) bool {
 }
 
 func validateClient(input *ClientInput) error {
-	input.Type = strings.ToUpper(strings.TrimSpace(input.Type))
 	input.FirstName = trimOptional(input.FirstName)
 	input.LastName = trimOptional(input.LastName)
 	input.MiddleName = trimOptional(input.MiddleName)

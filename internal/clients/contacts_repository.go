@@ -67,7 +67,15 @@ func (r *Repository) SaveContact(ctx context.Context, companyID, clientID, id uu
 	if err = tx.Commit(ctx); err != nil {
 		return nil, err
 	}
-	return &Contact{ID: id, ContactInput: input}, nil
+	return &Contact{
+		ID:        id,
+		FirstName: input.FirstName,
+		LastName:  input.LastName,
+		Position:  input.Position,
+		Email:     input.Email,
+		Phone:     input.Phone,
+		IsPrimary: input.IsPrimary,
+	}, nil
 }
 
 func (r *Repository) DeleteContact(ctx context.Context, companyID, clientID, id uuid.UUID) error {
