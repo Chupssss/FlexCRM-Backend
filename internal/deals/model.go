@@ -43,3 +43,28 @@ type BoardClient struct {
 	LastName    *string   `json:"last_name"`
 	CompanyName *string   `json:"company_name"`
 }
+type CreateDealRequest struct {
+	Title             string     `json:"title"`
+	Description       *string    `json:"description"`
+	Amount            *float64   `json:"amount"`
+	Currency          string     `json:"currency"`
+	ExpectedCloseAt   *time.Time `json:"expected_close_at"`
+	PipelineID        uuid.UUID  `json:"pipeline_id"`
+	StageID           uuid.UUID  `json:"stage_id"`
+	ClientID          uuid.UUID  `json:"client_id"`
+	ResponsibleUserID uuid.UUID  `json:"responsible_user_id"`
+}
+
+type CreateDealResponse struct {
+	ID                uuid.UUID  `json:"id"`
+	Title             string     `json:"title"`
+	Description       *string    `json:"description"`
+	Amount            float64    `json:"amount"`
+	Currency          string     `json:"currency"`
+	ExpectedCloseAt   *time.Time `json:"expected_close_at"`
+	ClientID          uuid.UUID  `json:"client_id"`
+	ResponsibleUserID uuid.UUID  `json:"responsible_user_id"`
+	PipelineID        uuid.UUID  `json:"pipeline_id"`
+	StageID           uuid.UUID  `json:"stage_id"`
+	CreatedAt         time.Time  `json:"created_at"`
+}

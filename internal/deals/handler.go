@@ -39,7 +39,33 @@ func (h *Handler) GetBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	writeDealJSON(w, board)
 }
+func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
+	user, ok := middleware.UserFromContext(r.Context())
+	if !ok || user.User_id == uuid.Nil || user.Company_id == uuid.Nil {
+		sendDealError(w, http.StatusUnauthorized, "UNAUTHORIZED", "Требуется авторизация")
+		return
+	}
 
+	var input *CreateDealRequest
+	if !readDealJSON(w, r, &input) {
+		return
+	}
+	if input == nil {
+		sendDealError(w, http.StatusBadRequest, "INVALID_REQUEST_BODY", "Ожидается JSON-объект")
+		return
+	}
+
+	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
+	defer cancel()
+
+	deal, err := h.service.Create(ctx, user.Company_id, user.User_id, *input)
+	if err != nil {
+		handleMutationError(w, err)
+		return
+	}
+
+	writeDealJSONStatus(w, http.StatusCreated, deal)
+}
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	companyID, id, ok := dealTarget(w, r)
 	if !ok {
@@ -132,7 +158,13 @@ func readDealJSON(w http.ResponseWriter, r *http.Request, input any) bool {
 }
 
 func writeDealJSON(w http.ResponseWriter, data any) {
+	writeDealJSONStatus(w, http.StatusOK, data)
+}
+
+func writeDealJSONStatus(w http.ResponseWriter, status int, data any) {
 	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+
 	if err := json.NewEncoder(w).Encode(data); err != nil {
 		log.Printf("deals: encode response: %v", err)
 	}

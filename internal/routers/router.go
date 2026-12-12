@@ -54,6 +54,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		handler http.HandlerFunc
 	}{
 		{"GET /api/deals", deps.DealsHandler.GetBoard},
+		{"POST /api/deals", deps.DealsHandler.Create},
 		{"PATCH /api/deals/{id}", deps.DealsHandler.Update},
 		{"PATCH /api/deals/{id}/stage", deps.DealsHandler.MoveStage},
 		{"DELETE /api/deals/{id}", deps.DealsHandler.Delete},
@@ -144,14 +145,18 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		mux.Handle("POST "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
 	}
 
-	mux.Handle(
-		"GET /api/v1/pipelines/options",
-		middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.PipelinesHandler.Get_Option)),
-	)
-	mux.Handle(
-		"GET /api/v1/pipelines/{id}/stages",
-		middleware.Auth(deps.Tokenmanager)(
-			http.HandlerFunc(deps.PipelinesHandler.Get_Stages),
-		),
-	)
+	pipelineRoutes := []struct {
+		path    string
+		handler http.HandlerFunc
+	}{
+		{"/api/pipelines", deps.PipelinesHandler.Get_Option},
+		{"/api/v1/pipelines/options", deps.PipelinesHandler.Get_Option},
+		{"/api/pipelines/{pipeline_id}/stages", deps.PipelinesHandler.Get_Stages},
+		{"/api/v1/pipelines/{pipeline_id}/stages", deps.PipelinesHandler.Get_Stages},
+	}
+	for _, route := range pipelineRoutes {
+		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		mux.Handle("GET "+route.path, handler)
+		mux.Handle("GET "+route.path+"/{$}", handler)
+	}
 }

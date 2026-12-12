@@ -2,8 +2,10 @@ package pipelines
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
+	"FlexCRM-Backend/internal/customerror"
 	"FlexCRM-Backend/internal/middleware"
 
 	"github.com/google/uuid"
@@ -27,7 +29,7 @@ func (h *Handler) Get_Option(w http.ResponseWriter, r *http.Request) {
 	}
 	options, err := h.service.Get_Option(r.Context(), companyID)
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		customerror.SendError(w, &customerror.AppError{HTTPStatus: http.StatusInternalServerError, Code: "INTERNAL_ERROR", Message: "Failed to get pipelines"})
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
@@ -35,9 +37,9 @@ func (h *Handler) Get_Option(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *Handler) Get_Stages(w http.ResponseWriter, r *http.Request) {
-	pipelineID, err := uuid.Parse(r.PathValue("id"))
+	pipelineID, err := uuid.Parse(r.PathValue("pipeline_id"))
 	if err != nil {
-		http.Error(w, "Invalid pipeline ID", http.StatusBadRequest)
+		customerror.SendError(w, &customerror.AppError{HTTPStatus: http.StatusBadRequest, Code: "INVALID_PIPELINE_ID", Message: "Invalid pipeline ID"})
 		return
 	}
 	companyID, ok := middleware.CompanyIDFromContext(r.Context())
@@ -46,8 +48,12 @@ func (h *Handler) Get_Stages(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	stages, err := h.service.Get_Stages(r.Context(), companyID, pipelineID)
+	if errors.Is(err, errPipelineNotFound) {
+		customerror.SendError(w, &customerror.AppError{HTTPStatus: http.StatusNotFound, Code: "PIPELINE_NOT_FOUND", Message: "Pipeline not found"})
+		return
+	}
 	if err != nil {
-		http.Error(w, "Internal server error", http.StatusInternalServerError)
+		customerror.SendError(w, &customerror.AppError{HTTPStatus: http.StatusInternalServerError, Code: "INTERNAL_ERROR", Message: "Failed to get pipeline stages"})
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

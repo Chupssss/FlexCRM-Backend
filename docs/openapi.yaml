@@ -1516,6 +1516,99 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить список сотрудников
+    post:
+      tags:
+      - Users
+      summary: Создать сотрудника
+      description: Доступно только ADMIN. Сотрудник создаётся в компании администратора с ролью MANAGER или EMPLOYEE и активным статусом.
+      operationId: createUser
+      security:
+      - accessCookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateUserRequest'
+      responses:
+        '201':
+          description: Сотрудник создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRecord'
+        '400':
+          description: Некорректное тело запроса или обязательные поля
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Требуется роль ADMIN
+        '500':
+          description: Не удалось создать сотрудника
+
+  /api/users/{id}:
+    parameters:
+    - name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    get:
+      tags:
+      - Users
+      summary: Получить сотрудника
+      description: Любой авторизованный пользователь может получить сотрудника своей компании, включая неактивного.
+      operationId: getUserById
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Данные сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRecord'
+        '400':
+          description: Некорректный UUID сотрудника
+        '401':
+          description: Требуется авторизация
+        '404':
+          description: Сотрудник не найден в компании текущего пользователя
+        '500':
+          description: Не удалось получить сотрудника
+    patch:
+      tags:
+      - Users
+      summary: Обновить сотрудника
+      description: Доступно только ADMIN для сотрудников своей компании. Пропущенные поля и значения null сохраняют текущие значения. Администратору нельзя изменить роль или отключить его учётную запись.
+      operationId: updateUser
+      security:
+      - accessCookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateUserRequest'
+      responses:
+        '200':
+          description: Обновлённые данные сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRecord'
+        '400':
+          description: Некорректный UUID, тело запроса или значения полей
+        '401':
+          description: Требуется авторизация
+        '403':
+          description: Требуется роль ADMIN либо запрошено запрещённое изменение записи администратора
+        '404':
+          description: Сотрудник не найден в компании текущего пользователя
+        '500':
+          description: Не удалось обновить сотрудника
+
   /api/pipelines/:
     get:
       tags:
@@ -1600,12 +1693,18 @@ paths:
               - id: 00000000-0000-4000-8000-000000000031
                 name: Новый
                 position: 1
+                pipeline_id: 00000000-0000-4000-8000-000000000021
+                stage_type: OPEN
               - id: 00000000-0000-4000-8000-000000000032
                 name: Переговоры
                 position: 2
+                pipeline_id: 00000000-0000-4000-8000-000000000021
+                stage_type: OPEN
               - id: 00000000-0000-4000-8000-000000000033
                 name: Договор
                 position: 3
+                pipeline_id: 00000000-0000-4000-8000-000000000021
+                stage_type: OPEN
         '400':
           description: Идентификатор воронки имеет некорректный формат
           content:
@@ -1826,8 +1925,8 @@ paths:
                 negativeAmount:
                   summary: Отрицательная сумма сделки
                   value:
-                    code: INVALID_AMOUNT
-                    message: Сумма сделки не может быть отрицательной
+                    code: INVALID_DEAL_DATA
+                    message: Проверьте значения полей сделки
         '401':
           description: Пользователь не авторизован или токен недействителен
           content:
@@ -2575,6 +2674,8 @@ components:
       - id
       - name
       - position
+      - pipeline_id
+      - stage_type
       properties:
         id:
           type: string
@@ -2588,9 +2689,15 @@ components:
           example: Переговоры
         position:
           type: integer
-          minimum: 1
+          minimum: 0
           description: Позиция стадии внутри воронки
           example: 2
+        pipeline_id:
+          type: string
+          format: uuid
+        stage_type:
+          type: string
+          maxLength: 20
     CreateDealRequest:
       type: object
       additionalProperties: false
@@ -3245,6 +3352,46 @@ components:
           items:
             type: string
             format: uuid
+    CreateUserRequest:
+      type: object
+      required:
+      - first_name
+      - email
+      - password
+      - role
+      properties:
+        first_name:
+          type: string
+          minLength: 1
+        last_name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 1
+          writeOnly: true
+        role:
+          type: string
+          enum: [MANAGER, EMPLOYEE]
+    UpdateUserRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          nullable: true
+          minLength: 1
+        lastName:
+          type: string
+          nullable: true
+        role:
+          type: string
+          nullable: true
+          enum: [MANAGER, EMPLOYEE, null]
+        isActive:
+          type: boolean
+          nullable: true
     UserRecord:
       type: object
       additionalProperties: false

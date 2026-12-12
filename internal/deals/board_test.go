@@ -3,6 +3,7 @@ package deals_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -11,9 +12,12 @@ import (
 	"testing"
 	"time"
 
+	"FlexCRM-Backend/internal/clients"
 	"FlexCRM-Backend/internal/deals"
+	"FlexCRM-Backend/internal/pipelines"
 	"FlexCRM-Backend/internal/routers"
 	"FlexCRM-Backend/internal/token"
+	"FlexCRM-Backend/internal/users"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -78,8 +82,11 @@ func TestDealsPostgres(t *testing.T) {
 	manager := token.NewTokenManager("test-only-secret")
 	mux := http.NewServeMux()
 	routers.SetupRouter(mux, routers.Dependencies{
-		DealsHandler: deals.NewHandler(deals.NewService(deals.NewRepository(pool))),
-		Tokenmanager: manager,
+		DealsHandler:     deals.NewHandler(deals.NewService(deals.NewRepository(pool))),
+		Tokenmanager:     manager,
+		ClientsHandler:   clients.NewHandler(clients.NewService(clients.NewRepository(pool))),
+		PipelinesHandler: pipelines.NewHandler(pipelines.NewService(pipelines.NewRepository(pool))),
+		UsersHandler:     users.NewHandler(users.NewService(users.NewRepository(pool))),
 	})
 	cookie, err := manager.CreateToken(user, company, "ADMIN", time.Now().Add(time.Hour))
 	if err != nil {
@@ -160,6 +167,67 @@ func TestDealsPostgres(t *testing.T) {
 		companyDeal.Client.FirstName != nil || companyDeal.Client.LastName != nil || companyDeal.Amount != nil ||
 		companyDeal.ResponsibleUserName == nil || *companyDeal.ResponsibleUserName != "Alex" {
 		t.Fatalf("company deal: %+v", companyDeal)
+	}
+
+	{
+		get("/api/pipelines/", cookie, http.StatusOK)
+		stagesPath := "/api/pipelines/" + pipeline.String() + "/stages/"
+		var stages []pipelines.Stage
+		if err := json.Unmarshal(get(stagesPath, cookie, http.StatusOK).Body.Bytes(), &stages); err != nil {
+			t.Fatal(err)
+		}
+		if len(stages) != 2 || stages[0].ID != firstStage || stages[0].PipelineID != pipeline {
+			t.Fatalf("pipeline stages: %+v", stages)
+		}
+		get("/api/pipelines/"+foreignPipeline.String()+"/stages/", cookie, http.StatusNotFound)
+		if body := strings.TrimSpace(get("/api/pipelines/"+emptyPipeline.String()+"/stages/", cookie, http.StatusOK).Body.String()); body != "[]" {
+			t.Fatalf("empty stages: %s", body)
+		}
+
+		employee := request(http.MethodPost, "/api/users", `{"first_name":"Sam","email":"sam@example.com","password":"test-password","role":"EMPLOYEE"}`, cookie, http.StatusCreated)
+		var created users.User
+		if err := json.Unmarshal(employee.Body.Bytes(), &created); err != nil || created.ID == uuid.Nil {
+			t.Fatalf("created user: %s (%v)", employee.Body, err)
+		}
+		employeePath := "/api/users/" + created.ID.String()
+		request(http.MethodPatch, employeePath, `{"firstName":"Samuel","isActive":false}`, cookie, http.StatusOK)
+		get(employeePath, cookie, http.StatusOK)
+		get("/api/users/"+foreignUser.String(), cookie, http.StatusNotFound)
+		var records []users.User
+		if err := json.Unmarshal(get("/api/users/", cookie, http.StatusOK).Body.Bytes(), &records); err != nil {
+			t.Fatal(err)
+		}
+		if len(records) != 2 || records[1].ID != created.ID || records[1].Is_active ||
+			records[1].First_Name != "Samuel" || records[1].Email != "sam@example.com" {
+			t.Fatalf("user records: %+v", records)
+		}
+		var options []clients.User
+		if err := json.Unmarshal(get("/api/users/options/", cookie, http.StatusOK).Body.Bytes(), &options); err != nil {
+			t.Fatal(err)
+		}
+		if len(options) != 1 || options[0].ID != user {
+			t.Fatalf("user options: %+v", options)
+		}
+	}
+
+	{
+		payload := func(selectedPipeline uuid.UUID) string {
+			return fmt.Sprintf(`{"title":"New deal","pipeline_id":%q,"stage_id":%q,"client_id":%q,"responsible_user_id":%q,"amount":0,"currency":"RUB"}`,
+				selectedPipeline, firstStage, person, user)
+		}
+		request(http.MethodPost, "/api/deals/", payload(pipeline), "", http.StatusUnauthorized)
+		request(http.MethodPost, "/api/deals/", `{"title":"Missing fields"}`, cookie, http.StatusBadRequest)
+		request(http.MethodPost, "/api/deals/", payload(emptyPipeline), cookie, http.StatusNotFound)
+		res := request(http.MethodPost, "/api/deals/", payload(pipeline), cookie, http.StatusCreated)
+		var created deals.CreateDealResponse
+		if err := json.Unmarshal(res.Body.Bytes(), &created); err != nil {
+			t.Fatal(err)
+		}
+		if created.ID == uuid.Nil || created.CreatedAt.IsZero() || created.PipelineID != pipeline ||
+			created.StageID != firstStage || created.Amount != 0 || strings.Contains(res.Body.String(), "updated_at") {
+			t.Fatalf("created deal: %s", res.Body)
+		}
+		request(http.MethodDelete, "/api/deals/"+created.ID.String(), "", cookie, http.StatusNoContent)
 	}
 
 	dealPath := "/api/deals/" + personDeal.ID.String()

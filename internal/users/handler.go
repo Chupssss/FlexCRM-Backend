@@ -97,6 +97,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case errors.Is(err, ErrUserNotFound):
 			http.Error(w, "user not found", http.StatusNotFound)
+		case errors.Is(err, ErrAdminProtected):
+			http.Error(w, "admin role and status are protected", http.StatusForbidden)
 		case errors.Is(err, ErrInvalidUserData):
 			http.Error(w, "invalid user data", http.StatusBadRequest)
 		default:
@@ -144,6 +146,7 @@ func (h *Handler) GetById(w http.ResponseWriter, r *http.Request) {
 	currentUser, ok := middleware.UserFromContext(r.Context())
 	if !ok {
 		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		return
 	}
 	id, err := uuid.Parse(r.PathValue("id"))
 	if err != nil {
@@ -156,13 +159,20 @@ func (h *Handler) GetById(w http.ResponseWriter, r *http.Request) {
 		currentUser.Company_id,
 	)
 	if err != nil {
-		http.Error(w, "faled to get user", http.StatusInternalServerError)
+		switch {
+		case errors.Is(err, ErrUserNotFound):
+			http.Error(w, "user not found", http.StatusNotFound)
+		case errors.Is(err, ErrInvalidUserData):
+			http.Error(w, "invalid user id", http.StatusBadRequest)
+		default:
+			http.Error(w, "failed to get user", http.StatusInternalServerError)
+		}
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	if err := json.NewEncoder(w).Encode(user); err != nil {
 		http.Error(
-			w, "faled to enocode response",
+			w, "failed to encode response",
 			http.StatusInternalServerError,
 		)
 		return

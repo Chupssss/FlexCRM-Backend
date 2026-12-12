@@ -86,11 +86,12 @@ func (r *Repository) Update(
 
 	return &user, nil
 }
-func (r *Repository) GetAll(ctx context.Context, companyID uuid.UUID) ([]UserOption, error) {
+func (r *Repository) GetAll(ctx context.Context, companyID uuid.UUID) ([]User, error) {
 	const query = `
-		SELECT id, first_name, COALESCE(last_name, '')
+		SELECT id, company_id, email, first_name, last_name, role, is_active, created_at, updated_at
 		FROM users
-		WHERE company_id = $1 AND is_active = TRUE
+		WHERE company_id = $1
+		ORDER BY first_name, last_name, id
 	`
 
 	rows, err := r.db.Query(ctx, query, companyID)
@@ -99,10 +100,13 @@ func (r *Repository) GetAll(ctx context.Context, companyID uuid.UUID) ([]UserOpt
 	}
 	defer rows.Close()
 
-	result := make([]UserOption, 0)
+	result := make([]User, 0)
 	for rows.Next() {
-		var user UserOption
-		if err := rows.Scan(&user.ID, &user.FirstName, &user.LastName); err != nil {
+		var user User
+		if err := rows.Scan(
+			&user.ID, &user.CompanyID, &user.Email, &user.First_Name, &user.Last_Name,
+			&user.Role, &user.Is_active, &user.Created_at, &user.Updated_at,
+		); err != nil {
 			return nil, err
 		}
 		result = append(result, user)

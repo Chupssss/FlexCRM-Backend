@@ -93,6 +93,48 @@ func (r *PostgresRepository) GetBoard(ctx context.Context, companyID uuid.UUID) 
 	return result, nil
 }
 
+func (r *PostgresRepository) Create(
+	ctx context.Context,
+	companyID, createdBy uuid.UUID,
+	input CreateDealRequest,
+) (*CreateDealResponse, error) {
+	var result CreateDealResponse
+	err := r.db.QueryRow(ctx, `
+		INSERT INTO deals (
+			company_id, created_by, title, description, amount, currency,
+			expected_close_at, client_id, responsible_user_id,
+			pipeline_id, stage_id, created_at, updated_at
+		)
+		SELECT
+			p.company_id, $2, $3, $4, $5, $6,
+			$7, c.id, u.id,
+			p.id, s.id, statement_timestamp(), statement_timestamp()
+		FROM pipeline_stages AS s
+		JOIN pipelines AS p ON p.id = s.pipeline_id
+		JOIN clients AS c ON c.id = $8 AND c.company_id = p.company_id
+		JOIN users AS u ON u.id = $9 AND u.company_id = p.company_id
+		WHERE s.id = $10 AND p.id = $11 AND p.company_id = $1
+		RETURNING id, title, description, amount, currency, expected_close_at,
+		          client_id, responsible_user_id, pipeline_id, stage_id, created_at
+	`,
+		companyID, createdBy, input.Title, input.Description, input.Amount,
+		input.Currency, input.ExpectedCloseAt, input.ClientID,
+		input.ResponsibleUserID, input.StageID, input.PipelineID,
+	).Scan(
+		&result.ID, &result.Title, &result.Description, &result.Amount,
+		&result.Currency, &result.ExpectedCloseAt, &result.ClientID,
+		&result.ResponsibleUserID, &result.PipelineID, &result.StageID,
+		&result.CreatedAt,
+	)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, errRelatedNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &result, nil
+}
+
 func (r *PostgresRepository) Update(ctx context.Context, companyID, id uuid.UUID, input UpdateRequest) (*MutationResponse, error) {
 	return r.updateDeal(ctx, companyID, id, `
 		UPDATE deals AS d

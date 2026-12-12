@@ -2,10 +2,13 @@ package pipelines
 
 import (
 	"context"
+	"errors"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
+
+var errPipelineNotFound = errors.New("pipeline not found")
 
 type Repository struct {
 	db *pgxpool.Pool
@@ -44,10 +47,10 @@ func (r *Repository) Get_Option(ctx context.Context, companyID uuid.UUID) ([]Pip
 func (r *Repository) Get_Stages(ctx context.Context, companyID uuid.UUID, id uuid.UUID) ([]Stage, error) {
 	rows, err := r.db.Query(ctx,
 		`
-	select ps.id, ps.pipeline_id, ps.name, ps.position, ps.stage_type
-	FROM pipeline_stages ps
-	JOIN pipelines p ON p.id = ps.pipeline_id
-	WHERE ps.pipeline_id = $1
+	SELECT ps.id, p.id, COALESCE(ps.name, ''), COALESCE(ps.position, 0), COALESCE(ps.stage_type, '')
+	FROM pipelines p
+	LEFT JOIN pipeline_stages ps ON ps.pipeline_id = p.id
+	WHERE p.id = $1
 	AND p.company_id = $2
 	ORDER BY ps.position ASC;
 	`, id, companyID)
@@ -56,10 +59,13 @@ func (r *Repository) Get_Stages(ctx context.Context, companyID uuid.UUID, id uui
 	}
 	defer rows.Close()
 	stages := make([]Stage, 0)
+	found := false
 	for rows.Next() {
+		found = true
 		var stage Stage
+		var stageID *uuid.UUID
 		err := rows.Scan(
-			&stage.ID,
+			&stageID,
 			&stage.PipelineID,
 			&stage.Name,
 			&stage.Position,
@@ -68,7 +74,16 @@ func (r *Repository) Get_Stages(ctx context.Context, companyID uuid.UUID, id uui
 		if err != nil {
 			return nil, err
 		}
-		stages = append(stages, stage)
+		if stageID != nil {
+			stage.ID = *stageID
+			stages = append(stages, stage)
+		}
 	}
-	return stages, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	if !found {
+		return nil, errPipelineNotFound
+	}
+	return stages, nil
 }

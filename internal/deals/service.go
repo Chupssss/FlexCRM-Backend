@@ -22,6 +22,7 @@ type Repository interface {
 	Update(ctx context.Context, companyID, id uuid.UUID, input UpdateRequest) (*MutationResponse, error)
 	MoveStage(ctx context.Context, companyID, id, stageID uuid.UUID) (*MutationResponse, error)
 	Delete(ctx context.Context, companyID, id uuid.UUID) error
+	Create(ctx context.Context, companyID, createdBy uuid.UUID, input CreateDealRequest) (*CreateDealResponse, error)
 }
 
 type Service struct {
@@ -93,4 +94,30 @@ func (s *Service) MoveStage(ctx context.Context, companyID, id, stageID uuid.UUI
 
 func (s *Service) Delete(ctx context.Context, companyID, id uuid.UUID) error {
 	return s.repository.Delete(ctx, companyID, id)
+}
+
+func (s *Service) Create(
+	ctx context.Context,
+	companyID, createdBy uuid.UUID,
+	input CreateDealRequest,
+) (*CreateDealResponse, error) {
+	input.Title = strings.TrimSpace(input.Title)
+	input.Currency = strings.TrimSpace(input.Currency)
+
+	if input.Title == "" || utf8.RuneCountInString(input.Title) > 255 ||
+		strings.ContainsRune(input.Title, 0) ||
+		input.PipelineID == uuid.Nil || input.StageID == uuid.Nil ||
+		input.ClientID == uuid.Nil || input.ResponsibleUserID == uuid.Nil ||
+		input.Amount == nil || !validCurrency(input.Currency) {
+		return nil, errInvalidDealData
+	}
+	if input.Description != nil && strings.ContainsRune(*input.Description, 0) {
+		return nil, errInvalidDealData
+	}
+	amount := *input.Amount
+	if amount < 0 || amount > 9999999999999.99 || math.Round(amount*100)/100 != amount {
+		return nil, errInvalidDealData
+	}
+
+	return s.repository.Create(ctx, companyID, createdBy, input)
 }
