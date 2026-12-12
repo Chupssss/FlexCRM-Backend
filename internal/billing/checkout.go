@@ -104,8 +104,9 @@ func activate(ctx context.Context, tx pgx.Tx, company uuid.UUID, s billingState,
 			return err
 		}
 	}
+	c.Quote = q
 	_, err := tx.Exec(ctx, `UPDATE billing_orders SET state='APPLIED',effective_at=$2,ends_at=$3,
- breakdown=jsonb_set(breakdown,'{cycle_start}',to_jsonb($4::timestamptz)) WHERE id=$1`, q.ID, q.Effective, q.Ends, c.CycleStart)
+ breakdown=$4 WHERE id=$1`, q.ID, q.Effective, q.Ends, c)
 	if err != nil {
 		return err
 	}
