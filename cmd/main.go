@@ -8,6 +8,7 @@ import (
 
 	database "FlexCRM-Backend/db"
 	"FlexCRM-Backend/internal/auth"
+	"FlexCRM-Backend/internal/billing"
 	"FlexCRM-Backend/internal/clients"
 	"FlexCRM-Backend/internal/config"
 	"FlexCRM-Backend/internal/deals"
@@ -95,7 +96,9 @@ func main() {
 	dealsHandler := deals.NewHandler(dealsService)
 
 	// Регистрация маршрутов
+	go billing.Run(context.Background(), dbConnect)
 	routers.SetupRouter(mux, routers.Dependencies{
+		Pool:             dbConnect,
 		GeneralHandler:   generalHandler,
 		DealsHandler:     dealsHandler,
 		HealthHandler:    healthHandler,
