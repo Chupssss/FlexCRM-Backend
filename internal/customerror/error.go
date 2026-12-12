@@ -9,6 +9,7 @@ import (
 
 // Структура хранящая данные ошибки
 type AppError struct {
+	Details    any    `json:"details,omitempty"`
 	HTTPStatus int    `json:"-"`       // не используем в json, так как передаем как header
 	Code       string `json:"code"`    // Код ошибки для фронтенда
 	Message    string `json:"message"` // Описание ошибки

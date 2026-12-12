@@ -1,6 +1,7 @@
 package users
 
 import (
+	"FlexCRM-Backend/internal/customerror"
 	"FlexCRM-Backend/internal/middleware"
 	"encoding/json"
 	"errors"
@@ -45,6 +46,9 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		req,
 	)
 	if err != nil {
+		if customerror.SendSubscriptionError(w, err, true) {
+			return
+		}
 		if errors.Is(err, ErrInvalidUserData) {
 			http.Error(w, "invalid user data", http.StatusBadRequest)
 			return
@@ -94,6 +98,9 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		req,
 	)
 	if err != nil {
+		if customerror.SendSubscriptionError(w, err, true) {
+			return
+		}
 		switch {
 		case errors.Is(err, ErrUserNotFound):
 			http.Error(w, "user not found", http.StatusNotFound)

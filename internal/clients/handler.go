@@ -1,6 +1,7 @@
 package clients
 
 import (
+	"FlexCRM-Backend/internal/customerror"
 	"FlexCRM-Backend/internal/middleware"
 	"context"
 	"encoding/json"
@@ -41,7 +42,11 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]string{"code": code, "message": message})
 }
 
-func handleError(w http.ResponseWriter, err error) {
+func handleError(w http.ResponseWriter, r *http.Request, err error) {
+	user, _ := middleware.UserFromContext(r.Context())
+	if customerror.SendSubscriptionError(w, err, user.Role == "ADMIN") {
+		return
+	}
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Запись не найдена")
@@ -102,7 +107,7 @@ func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.GetAll(r.Context(), user.Company_id, filter)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -144,7 +149,7 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.Create(r.Context(), user.Company_id, user.User_id, input)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, profileFromDetail(data))
@@ -165,7 +170,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.Update(r.Context(), user.Company_id, id, input)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, profileFromDetail(data))
@@ -181,7 +186,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.Delete(r.Context(), user.Company_id, id); err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -194,7 +199,7 @@ func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.GetUsers(r.Context(), user.Company_id)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -211,7 +216,7 @@ func (h *Handler) GetContacts(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.GetContacts(r.Context(), user.Company_id, id)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -241,7 +246,7 @@ func (h *Handler) SaveContact(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.SaveContact(r.Context(), user.Company_id, clientID, id, input)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, status, data)
@@ -261,7 +266,7 @@ func (h *Handler) DeleteContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.DeleteContact(r.Context(), user.Company_id, clientID, id); err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -278,7 +283,7 @@ func (h *Handler) GetComments(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.GetComments(r.Context(), user.Company_id, id)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -310,7 +315,7 @@ func (h *Handler) SaveComment(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.SaveComment(r.Context(), user.Company_id, user.User_id, clientID, id, input.Text)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, status, data)
@@ -330,7 +335,7 @@ func (h *Handler) DeleteComment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.DeleteComment(r.Context(), user.Company_id, clientID, id); err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -343,7 +348,7 @@ func (h *Handler) GetTags(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.GetTags(r.Context(), user.Company_id)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -362,7 +367,7 @@ func (h *Handler) CreateTag(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.CreateTag(r.Context(), user.Company_id, input.Name)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusCreated, data)
@@ -379,7 +384,7 @@ func (h *Handler) GetClientTags(w http.ResponseWriter, r *http.Request) {
 	}
 	data, err := h.service.GetClientTags(r.Context(), user.Company_id, id)
 	if err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, data)
@@ -401,7 +406,7 @@ func (h *Handler) SetTags(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := h.service.SetTags(r.Context(), user.Company_id, id, input.Tags); err != nil {
-		handleError(w, err)
+		handleError(w, r, err)
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
