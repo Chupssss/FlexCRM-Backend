@@ -35,7 +35,7 @@ func TestProfileRejectsInvalidRequests(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := profileRouter(manager, clients.NewHandler(nil))
-	for _, prefix := range []string{"/api/clients/", "/api/v1/clients/"} {
+	for _, prefix := range []string{"/api/clients/"} {
 		for _, suffix := range []string{"", "/"} {
 			for _, tt := range []struct {
 				name, id, cookie string
@@ -166,7 +166,7 @@ func TestProfilePostgres(t *testing.T) {
 		return profile
 	}
 	var profile clients.Profile
-	for _, prefix := range []string{"/api/clients/", "/api/v1/clients/"} {
+	for _, prefix := range []string{"/api/clients/"} {
 		for _, suffix := range []string{"", "/"} {
 			res := request(prefix+organization.String()+suffix, userA, companyA, 200)
 			profile = decode(res)

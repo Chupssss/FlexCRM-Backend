@@ -33,7 +33,7 @@ func TestInvalidRequests(t *testing.T) {
 		{"PUT", "/api/clients/11111111-1111-1111-1111-111111111111/contacts/22222222-2222-2222-2222-222222222222/", `{"first_name":"Иван","is_primary":null}`},
 		{"POST", "/api/clients/11111111-1111-1111-1111-111111111111/contacts/", `{"first_name":"Иван","unexpected":true}`},
 		{"GET", "/api/clients/not-a-uuid/", ""},
-		{"GET", "/api/v1/clients?responsible_user_id=bad", ""},
+		{"GET", "/api/clients?responsible_user_id=bad", ""},
 		{"POST", "/api/clients/", `{"client_type":"PERSON","first_name":"Иван"}`},
 		{"POST", "/api/clients/", `{"unknown":true}`},
 		{"POST", "/api/clients/", `null`},
@@ -172,9 +172,9 @@ func TestClientsDatabase(t *testing.T) {
 	request("PUT", "/api/clients/"+foreignClient.String(), input, 404)
 	request("DELETE", "/api/clients/"+foreignClient.String(), "", 404)
 	request("PUT", base, strings.Replace(input, user.String(), inactive.String(), 1), 400)
-	request("GET", "/api/v1/clients?q=ООО&client_type=COMPANY", "", 200)
+	request("GET", "/api/clients?q=ООО&client_type=COMPANY", "", 200)
 	var all []clients.Client
-	if err = json.Unmarshal(request("GET", "/api/v1/clients/", "", 200), &all); err != nil {
+	if err = json.Unmarshal(request("GET", "/api/clients/", "", 200), &all); err != nil {
 		t.Fatal(err)
 	}
 	if len(all) != 1 {
@@ -274,7 +274,7 @@ func TestClientsDatabase(t *testing.T) {
 	request("GET", base, "", 404)
 	request("GET", base+"/contacts", "", 404)
 	person := `{"client_type":"PERSON","first_name":"Иван","last_name":"Петров","description":"Тест"}`
-	if err = json.Unmarshal(request("POST", "/api/v1/clients", person, 201), &detail); err != nil {
+	if err = json.Unmarshal(request("POST", "/api/clients", person, 201), &detail); err != nil {
 		t.Fatal(err)
 	}
 	request("POST", "/api/clients/"+detail.ID.String()+"/contacts", contactInput, 400)
