@@ -1,12 +1,12 @@
 package middleware
 
 import (
-	"FlexCRM-Backend/internal/customerror"
-	"FlexCRM-Backend/internal/token"
 	"context"
-	"errors"
 	"log"
 	"net/http"
+
+	"FlexCRM-Backend/internal/customerror"
+	"FlexCRM-Backend/internal/token"
 
 	"github.com/google/uuid"
 )
@@ -15,63 +15,79 @@ type contextKey string
 
 const userContextKey contextKey = "current_user"
 
-// Структура содержащая данные о пользователе, которые помещаются в контекст
 type CurrentUser struct {
-	User_id    uuid.UUID
-	Company_id uuid.UUID
-	Role       string
+	User_id        uuid.UUID
+	Company_id     uuid.UUID
+	Role           string
+	SessionVersion int64
 }
 
-// Middleware функция для проверки залогинин ли пользователь
-func Auth(manager *token.TokenManager) func(next http.Handler) http.Handler {
+func (u CurrentUser) CanReadStaff() bool {
+	return u.Role == "ADMIN" || u.Role == "MANAGER"
+}
+
+type AccountState struct {
+	Role           string
+	Active         bool
+	SessionVersion int64
+}
+
+type LookupAccount func(ctx context.Context, userID, companyID uuid.UUID) (AccountState, error)
+
+func Auth(manager *token.TokenManager, lookup LookupAccount) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			access_token, err := r.Cookie("access-token")
+			unauthorized := &customerror.AppError{HTTPStatus: 401, Code: "UNAUTHORIZED", Message: "Требуется авторизация"}
+			accessToken, err := r.Cookie("access-token")
 			if err != nil {
-				log.Printf("%v", err)
-				if errors.Is(err, http.ErrNoCookie) {
-					customerror.SendError(w, &customerror.AppError{
-						HTTPStatus: http.StatusUnauthorized,
-						Code:       "UNAUTHORIZED",
-						Message:    "Требуется авторизация",
-					})
-					return
-				}
-				customerror.SendError(w, &customerror.AppError{
-					HTTPStatus: http.StatusInternalServerError,
-					Code:       "INTERNAL_ERROR",
-					Message:    "Не удалось получить Cookie",
-				})
+				customerror.SendError(w, unauthorized)
 				return
 			}
-			claims, err := manager.VerifyToken(access_token.Value)
+			claims, err := manager.VerifyToken(accessToken.Value)
+			if err != nil || claims.User_id == uuid.Nil || claims.Company_id == uuid.Nil {
+				customerror.SendError(w, unauthorized)
+				return
+			}
+			if lookup == nil {
+				customerror.SendError(w, &customerror.AppError{HTTPStatus: 500, Code: "INTERNAL_ERROR", Message: "Не удалось проверить сессию"})
+				return
+			}
+			account, err := lookup(r.Context(), claims.User_id, claims.Company_id)
 			if err != nil {
-				customerror.SendError(w, &customerror.AppError{
-					HTTPStatus: http.StatusUnauthorized,
-					Code:       "UNAUTHORIZED",
-					Message:    "Требуется авторизация",
-				})
+				log.Printf("verify session account: %v", err)
+				customerror.SendError(w, &customerror.AppError{HTTPStatus: 500, Code: "INTERNAL_ERROR", Message: "Не удалось проверить сессию"})
+				return
+			}
+			if account.Role == "" {
+				customerror.SendError(w, unauthorized)
+				return
+			}
+			if !account.Active {
+				customerror.SendError(w, &customerror.AppError{HTTPStatus: 403, Code: "USER_INACTIVE", Message: "Пользователь деактивирован"})
+				return
+			}
+			if account.SessionVersion != claims.SessionVersion {
+				customerror.SendError(w, unauthorized)
 				return
 			}
 			ctx := context.WithValue(r.Context(), userContextKey, CurrentUser{
-				User_id:    claims.User_id,
-				Company_id: claims.Company_id,
-				Role:       claims.Role,
+				User_id: claims.User_id, Company_id: claims.Company_id,
+				Role: account.Role, SessionVersion: account.SessionVersion,
 			})
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }
 
-// Функция, которая достает данные пользователя из контекста
 func UserFromContext(ctx context.Context) (CurrentUser, bool) {
 	user, ok := ctx.Value(userContextKey).(CurrentUser)
 	return user, ok
 }
+
 func CompanyIDFromContext(ctx context.Context) (uuid.UUID, bool) {
-	user, ok := ctx.Value(userContextKey).(CurrentUser)
+	user, ok := UserFromContext(ctx)
 	if !ok {
 		return uuid.Nil, false
 	}
-	return user.Company_id, ok
+	return user.Company_id, true
 }

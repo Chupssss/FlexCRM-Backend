@@ -11,16 +11,18 @@ import (
 	"testing"
 	"time"
 
+	"FlexCRM-Backend/internal/auth"
 	"FlexCRM-Backend/internal/clients"
+	"FlexCRM-Backend/internal/middleware"
 	"FlexCRM-Backend/internal/routers"
 	"FlexCRM-Backend/internal/token"
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func profileRouter(manager *token.TokenManager, handler *clients.Handler) *http.ServeMux {
+func profileRouter(manager *token.TokenManager, handler *clients.Handler, lookup middleware.LookupAccount) *http.ServeMux {
 	mux := http.NewServeMux()
-	routers.SetupRouter(mux, routers.Dependencies{ClientsHandler: handler, Tokenmanager: manager})
+	routers.SetupRouter(mux, routers.Dependencies{ClientsHandler: handler, Tokenmanager: manager, LookupAccount: lookup})
 	return mux
 }
 
@@ -34,7 +36,7 @@ func TestProfileRejectsInvalidRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := profileRouter(manager, clients.NewHandler(nil))
+	mux := profileRouter(manager, clients.NewHandler(nil), lookupTestAdmin)
 	for _, prefix := range []string{"/api/clients/", "/api/v1/clients/"} {
 		for _, suffix := range []string{"", "/"} {
 			for _, tt := range []struct {
@@ -141,7 +143,7 @@ func TestProfilePostgres(t *testing.T) {
 	exec(`INSERT INTO comments(company_id,author_id,client_id,text,created_at,updated_at) VALUES($1,$2,$3,'Latest comment',$4,$4)`, companyA, userA, organization, now.Add(time.Minute))
 	exec(`INSERT INTO comments(company_id,author_id,client_id,text,created_at,updated_at) VALUES($1,$2,$3,'Foreign comment',$4,$4)`, companyB, userB, organization, now.Add(time.Hour))
 	manager := token.NewTokenManager("test-only-secret")
-	mux := profileRouter(manager, clients.NewHandler(clients.NewService(clients.NewRepository(pool))))
+	mux := profileRouter(manager, clients.NewHandler(clients.NewService(clients.NewRepository(pool))), auth.SaveRepoConn(pool).LookupAccount)
 	request := func(path string, user, company uuid.UUID, want int) *httptest.ResponseRecorder {
 		t.Helper()
 		cookie, err := manager.CreateToken(user, company, "ADMIN", time.Now().Add(time.Hour))
@@ -227,4 +229,8 @@ func TestProfilePostgres(t *testing.T) {
 	if !strings.Contains(failure.Body.String(), "INTERNAL_ERROR") || strings.Contains(failure.Body.String(), "closed pool") {
 		t.Fatal("wrong database error response")
 	}
+}
+
+func lookupTestAdmin(context.Context, uuid.UUID, uuid.UUID) (middleware.AccountState, error) {
+	return middleware.AccountState{Role: "ADMIN", Active: true}, nil
 }

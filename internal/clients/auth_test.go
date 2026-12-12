@@ -10,7 +10,7 @@ import (
 )
 
 func TestClientRoutesRequireLogin(t *testing.T) {
-	mux := profileRouter(token.NewTokenManager("test-secret"), clients.NewHandler(nil))
+	mux := profileRouter(token.NewTokenManager("test-secret"), clients.NewHandler(nil), nil)
 	id := "11111111-1111-1111-1111-111111111111"
 	routes := []struct{ method, path string }{
 		{"GET", ""}, {"POST", ""}, {"GET", "/" + id}, {"PUT", "/" + id}, {"DELETE", "/" + id},

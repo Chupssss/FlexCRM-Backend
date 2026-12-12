@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"FlexCRM-Backend/internal/credentials"
 	"FlexCRM-Backend/internal/customerror"
 	"FlexCRM-Backend/internal/middleware"
 	"context"
@@ -45,7 +46,7 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var user admin_company
-	err := json.NewDecoder(r.Body).Decode(&user)
+	err := customerror.DecodeObject(w, r, &user)
 	if err != nil {
 		apperr := customerror.AppError{HTTPStatus: 400, Code: "INVALID_REQUEST_BODY", Message: "Некорректное тело запроса"}
 		customerror.SendError(w, &apperr)
@@ -63,17 +64,14 @@ func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	// обработка ошибки
 	if err != nil {
 		switch {
-		case errors.Is(err, ErrEmailAlreadyExists):
+		case errors.Is(err, credentials.ErrEmailInUse):
 			customerror.SendError(w, &customerror.AppError{Code: "EMAIL_ALREADY_EXISTS",
-				Message:    "Пользователь с таким email уже зарегистрирован",
+				Message:    credentials.ErrEmailInUse.Error(),
 				HTTPStatus: 409,
 			})
 			return
-		case errors.Is(err, ErrInvalidPassword):
-			customerror.SendError(w, &customerror.AppError{Code: "INVALID_REQUEST_BODY",
-				Message:    "Некорректное тело запроса",
-				HTTPStatus: 400,
-			})
+		case errors.Is(err, credentials.ErrEmail), errors.Is(err, credentials.ErrPassword), errors.Is(err, ErrInvalidRegistration):
+			sendAccountError(w, err)
 			return
 		default:
 			apperr := customerror.AppError{HTTPStatus: 500, Code: "INTERNAL_ERROR", Message: "Не удалось зарегистрировать компанию и администратора"}
@@ -103,7 +101,7 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 
 	var us user
-	err := json.NewDecoder(r.Body).Decode(&us)
+	err := customerror.DecodeObject(w, r, &us)
 	if err != nil || us.Email == "" || us.Password == "" {
 		apperr := customerror.AppError{HTTPStatus: 400, Code: "INVALID_REQUEST_BODY", Message: "Некорректное тело запроса"}
 		customerror.SendError(w, &apperr)
@@ -194,18 +192,6 @@ func (h *Handler) Refresh(w http.ResponseWriter, r *http.Request) {
 				HTTPStatus: 401,
 			})
 			return
-		case errors.Is(err, ErrRefreshTokenExpired):
-			customerror.SendError(w, &customerror.AppError{Code: "INVALID_REFRESH_TOKEN",
-				Message:    "Необходимо повторно войти в систему",
-				HTTPStatus: 401,
-			})
-			return
-		case errors.Is(err, ErrUserNotFound):
-			customerror.SendError(w, &customerror.AppError{Code: "INVALID_REFRESH_TOKEN",
-				Message:    "Необходимо повторно войти в систему",
-				HTTPStatus: 401,
-			})
-			return
 		default:
 			apperr := customerror.AppError{HTTPStatus: 500, Code: "INTERNAL_ERROR", Message: "Не удалось обновить токены"}
 			customerror.SendError(w, &apperr)
@@ -247,20 +233,7 @@ func (h *Handler) LogOut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     "access-token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-	})
-	http.SetCookie(w, &http.Cookie{
-		Name:     "refresh-token",
-		Value:    "",
-		Path:     "/",
-		MaxAge:   -1,
-		HttpOnly: true,
-	})
+	clearCookies(w)
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -306,7 +279,7 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var user ManagerOrEmployee
-	err := json.NewDecoder(r.Body).Decode(&user)
+	err := customerror.DecodeObject(w, r, &user)
 	if err != nil {
 		apperr := customerror.AppError{HTTPStatus: 400, Code: "VALIDATION_ERROR", Message: "Проверьте данные пользователя"}
 		customerror.SendError(w, &apperr)
@@ -328,15 +301,12 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 				HTTPStatus: 400,
 			})
 			return
-		case errors.Is(err, ErrInvalidPassword):
-			customerror.SendError(w, &customerror.AppError{Code: "VALIDATION_ERROR",
-				Message:    "Проверьте данные пользователя",
-				HTTPStatus: 400,
-			})
+		case errors.Is(err, credentials.ErrEmail), errors.Is(err, credentials.ErrPassword), errors.Is(err, ErrInvalidRegistration):
+			sendAccountError(w, err)
 			return
-		case errors.Is(err, ErrEmailAlreadyExists):
+		case errors.Is(err, credentials.ErrEmailInUse):
 			customerror.SendError(w, &customerror.AppError{Code: "EMAIL_ALREADY_EXISTS",
-				Message:    "Пользователь с таким email уже зарегистрирован",
+				Message:    credentials.ErrEmailInUse.Error(),
 				HTTPStatus: 409,
 			})
 			return

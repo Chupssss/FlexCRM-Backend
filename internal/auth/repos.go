@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"FlexCRM-Backend/internal/credentials"
+	"FlexCRM-Backend/internal/middleware"
 	"context"
 	"errors"
 	"log"
@@ -8,7 +10,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
-	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -50,14 +51,7 @@ func (repo *RepoConn) CreateUserCompany(ctx context.Context, user *CreateAdminCo
 	var user_id uuid.UUID
 	err = tx.QueryRow(ctx, "INSERT INTO users (company_id, email, password_hash, first_name, last_name, role, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id", company_id, user.Email, user.PasswordHash, user.First_name, user.Last_name, user.Role, time.Now(), time.Now()).Scan(&user_id)
 	if err != nil {
-		var pgerr *pgconn.PgError
-		log.Printf("%v", err)
-		if errors.As(err, &pgerr) {
-			if pgerr.Code == "23505" {
-				return uuid.Nil, uuid.Nil, ErrEmailAlreadyExists
-			}
-		}
-		return uuid.Nil, uuid.Nil, err
+		return uuid.Nil, uuid.Nil, credentials.MapEmailConflict(err)
 	}
 	err = tx.Commit(ctx) // заканчиваем транзакцию
 	if err != nil {
@@ -68,39 +62,32 @@ func (repo *RepoConn) CreateUserCompany(ctx context.Context, user *CreateAdminCo
 }
 
 // Функция создания refresh-token
-func (repo *RepoConn) CreateRefreshToken(ctx context.Context, id uuid.UUID, hash_refresh_token []byte, refresh_expires_time time.Time) error {
-	_, err := repo.conn.Exec(ctx, "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)", id, hash_refresh_token, refresh_expires_time, time.Now())
-	if err != nil {
-		log.Printf("%v", err)
-		return err
-	}
-	if err != nil {
-		log.Printf("%v", err)
-		return err
-	}
-	return nil
+func (repo *RepoConn) CreateRefreshToken(ctx context.Context, id uuid.UUID, hash []byte, expires time.Time, version int64) error {
+	_, err := repo.conn.Exec(ctx, "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, session_version) VALUES ($1, $2, $3, $4)", id, hash, expires, version)
+	return err
 }
 
 // структура с данными пользователя
 type User_data struct {
-	User_id      uuid.UUID
-	Company_id   uuid.UUID
-	Role         string
-	IsActive     bool
-	Passwordhash []byte
+	User_id        uuid.UUID
+	Company_id     uuid.UUID
+	Role           string
+	IsActive       bool
+	Passwordhash   []byte
+	SessionVersion int64
 }
 
 // Функция получения данных пользователя по его email
 func (repo *RepoConn) GetUserByEmail(ctx context.Context, email string) (*User_data, error) {
 	var user User_data
-	err := repo.conn.QueryRow(ctx, "SELECT id, company_id, role, is_active, password_hash FROM users WHERE email = $1", email).Scan(&user.User_id,
+	err := repo.conn.QueryRow(ctx, "SELECT id, company_id, role, is_active, password_hash, session_version FROM users WHERE email = $1", email).Scan(&user.User_id,
 		&user.Company_id,
 		&user.Role,
 		&user.IsActive,
 		&user.Passwordhash,
+		&user.SessionVersion,
 	)
 	if err != nil {
-		log.Printf("no row where emails are similar: %v", err)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrUserNotFound
 		}
@@ -109,34 +96,30 @@ func (repo *RepoConn) GetUserByEmail(ctx context.Context, email string) (*User_d
 	return &user, nil
 }
 
-// Функция получения id_company и role пользователя по его email
-func (repo *RepoConn) GetUserByid(ctx context.Context, id uuid.UUID) (uuid.UUID, string, error) {
-	var company_id uuid.UUID
-	var role string
-	err := repo.conn.QueryRow(ctx, "SELECT company_id, role FROM users WHERE id = $1", id).Scan(&company_id, &role)
-	if err != nil {
-		log.Printf("no row where user_id are similar: %v", err)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, "", ErrUserNotFound
-		}
-		return uuid.Nil, "", err
+func (repo *RepoConn) LookupAccount(ctx context.Context, userID, companyID uuid.UUID) (middleware.AccountState, error) {
+	var account middleware.AccountState
+	err := repo.conn.QueryRow(ctx, `SELECT role, is_active, session_version FROM users
+  WHERE id = $1 AND company_id = $2`, userID, companyID).Scan(&account.Role, &account.Active, &account.SessionVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return account, nil
 	}
-	return company_id, role, nil
+	return account, err
 }
 
-// Функция получения данных refresh токена по данному refresh токену
-func (repo *RepoConn) GetRefreshDataByRefreshtoken(ctx context.Context, hash_refresh_token []byte) (uuid.UUID, time.Time, error) {
-	var user_id uuid.UUID
-	var expires_at time.Time
-	err := repo.conn.QueryRow(ctx, "SELECT user_id, expires_at FROM refresh_tokens WHERE token_hash = $1", hash_refresh_token).Scan(&user_id, &expires_at)
-	if err != nil {
-		log.Printf("no row where token_hash are similar: %v", err)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, time.Time{}, ErrRefreshTokenNotFound
-		}
-		return uuid.Nil, time.Time{}, err
+func (repo *RepoConn) RotateRefreshToken(ctx context.Context, oldHash, newHash []byte, expires time.Time) (User_data, error) {
+	var user User_data
+	err := repo.conn.QueryRow(ctx, `
+  UPDATE refresh_tokens AS token
+  SET token_hash = $2, expires_at = $3, created_at = NOW()
+  FROM users AS account
+  WHERE token.token_hash = $1 AND token.expires_at > NOW() AND token.user_id = account.id
+    AND account.is_active AND token.session_version = account.session_version
+  RETURNING account.id, account.company_id, account.role, token.session_version
+ `, oldHash, newHash, expires).Scan(&user.User_id, &user.Company_id, &user.Role, &user.SessionVersion)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return user, ErrRefreshTokenNotFound
 	}
-	return user_id, expires_at, nil
+	return user, err
 }
 
 // Функция удаления Refresh token
@@ -168,14 +151,7 @@ func (repo *RepoConn) CreateUser(ctx context.Context, user_data *UserData) (uuid
 	var user_id uuid.UUID
 	err := repo.conn.QueryRow(ctx, "INSERT INTO users (company_id, email, password_hash, first_name, last_name, role, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id", user_data.Company_id, user_data.Email, user_data.PasswordHash, user_data.First_name, user_data.Last_name, user_data.Role, time.Now(), time.Now()).Scan(&user_id)
 	if err != nil {
-		var pgerr *pgconn.PgError
-		log.Printf("%v", err)
-		if errors.As(err, &pgerr) {
-			if pgerr.Code == "23505" {
-				return uuid.Nil, ErrEmailAlreadyExists
-			}
-		}
-		return uuid.Nil, err
+		return uuid.Nil, credentials.MapEmailConflict(err)
 	}
 	return user_id, nil
 }

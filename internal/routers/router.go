@@ -21,11 +21,13 @@ type Dependencies struct {
 	AuthHandler      *auth.Handler
 	ClientsHandler   *clients.Handler
 	Tokenmanager     *token.TokenManager
+	LookupAccount    middleware.LookupAccount
 	UsersHandler     *users.Handler
 	PipelinesHandler *pipelines.Handler
 }
 
 func SetupRouter(mux *http.ServeMux, deps Dependencies) {
+	requireAuth := middleware.Auth(deps.Tokenmanager, deps.LookupAccount)
 	// Health
 	mux.HandleFunc("GET /api/health", deps.HealthHandler.HealthCheck)
 	mux.HandleFunc("GET /api/health/{$}", deps.HealthHandler.HealthCheck)
@@ -38,13 +40,13 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	mux.Handle(
 		"POST /api/register/user",
-		middleware.Auth(deps.Tokenmanager)(
+		requireAuth(
 			http.HandlerFunc(deps.AuthHandler.RegisterUser),
 		),
 	)
 
 	// Главная страница
-	generalHandler := middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.GeneralHandler.Get))
+	generalHandler := requireAuth(http.HandlerFunc(deps.GeneralHandler.Get))
 	mux.Handle("GET /api/general", generalHandler)
 	mux.Handle("GET /api/general/{$}", generalHandler)
 
@@ -60,7 +62,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"DELETE /api/deals/{id}", deps.DealsHandler.Delete},
 	}
 	for _, route := range dealRoutes {
-		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		handler := requireAuth(route.handler)
 		mux.Handle(route.pattern, handler)
 		mux.Handle(route.pattern+"/{$}", handler)
 	}
@@ -92,7 +94,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	for _, prefix := range []string{"/api/clients", "/api/v1/clients"} {
 		for _, route := range clientRoutes {
-			handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+			handler := requireAuth(route.handler)
 			mux.Handle(
 				route.method+" "+prefix+route.path,
 				handler,
@@ -101,6 +103,16 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 				route.method+" "+prefix+route.path+"/{$}",
 				handler,
 			)
+		}
+	}
+
+	mux.HandleFunc("POST /api/auth/forgot-password", deps.AuthHandler.ForgotPassword)
+	mux.HandleFunc("POST /api/auth/reset-password", deps.AuthHandler.ResetPassword)
+	for _, prefix := range []string{"/api", "/api/v1"} {
+		for _, suffix := range []string{"", "/{$}"} {
+			mux.Handle("GET "+prefix+"/me"+suffix, requireAuth(http.HandlerFunc(deps.UsersHandler.Me)))
+			mux.Handle("PATCH "+prefix+"/me/email"+suffix, requireAuth(http.HandlerFunc(deps.AuthHandler.ChangeEmail)))
+			mux.Handle("PATCH "+prefix+"/me/password"+suffix, requireAuth(http.HandlerFunc(deps.AuthHandler.ChangePassword)))
 		}
 	}
 
@@ -120,7 +132,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	for _, prefix := range []string{"/api/users", "/api/v1/users"} {
 		for _, route := range userRoutes {
-			handler := middleware.Auth(deps.Tokenmanager)(
+			handler := requireAuth(
 				route.handler,
 			)
 
@@ -137,12 +149,12 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	}
 
 	for _, prefix := range []string{"/api", "/api/v1"} {
-		mux.Handle("GET "+prefix+"/users/options", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetUsers)))
-		mux.Handle("GET "+prefix+"/users/options/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetUsers)))
-		mux.Handle("GET "+prefix+"/tags", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetTags)))
-		mux.Handle("GET "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetTags)))
-		mux.Handle("POST "+prefix+"/tags", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
-		mux.Handle("POST "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("GET "+prefix+"/users/options", requireAuth(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/users/options/{$}", requireAuth(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/tags", requireAuth(http.HandlerFunc(h.GetTags)))
+		mux.Handle("GET "+prefix+"/tags/{$}", requireAuth(http.HandlerFunc(h.GetTags)))
+		mux.Handle("POST "+prefix+"/tags", requireAuth(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("POST "+prefix+"/tags/{$}", requireAuth(http.HandlerFunc(h.CreateTag)))
 	}
 
 	pipelineRoutes := []struct {
@@ -155,7 +167,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"/api/v1/pipelines/{pipeline_id}/stages", deps.PipelinesHandler.Get_Stages},
 	}
 	for _, route := range pipelineRoutes {
-		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		handler := requireAuth(route.handler)
 		mux.Handle("GET "+route.path, handler)
 		mux.Handle("GET "+route.path+"/{$}", handler)
 	}

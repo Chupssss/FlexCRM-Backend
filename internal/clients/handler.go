@@ -194,6 +194,10 @@ func (h *Handler) GetUsers(w http.ResponseWriter, r *http.Request) {
 	if !authorized {
 		return
 	}
+	if !user.CanReadStaff() {
+		writeError(w, 403, "FORBIDDEN", "Недостаточно прав для просмотра сотрудников")
+		return
+	}
 	data, err := h.service.GetUsers(r.Context(), user.Company_id)
 	if err != nil {
 		handleError(w, err)

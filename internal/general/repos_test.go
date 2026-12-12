@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"FlexCRM-Backend/internal/auth"
 	"FlexCRM-Backend/internal/general"
 	"FlexCRM-Backend/internal/routers"
 	"FlexCRM-Backend/internal/token"
@@ -73,7 +74,7 @@ func TestGeneralPostgres(t *testing.T) {
 	}
 	manager := token.NewTokenManager("test-only-secret")
 	mux := http.NewServeMux()
-	routers.SetupRouter(mux, routers.Dependencies{GeneralHandler: general.NewHandler(general.NewService(general.NewRepository(pool))), Tokenmanager: manager})
+	routers.SetupRouter(mux, routers.Dependencies{GeneralHandler: general.NewHandler(general.NewService(general.NewRepository(pool))), Tokenmanager: manager, LookupAccount: auth.SaveRepoConn(pool).LookupAccount})
 	get := func(user, company uuid.UUID, path string, want int) general.Response {
 		t.Helper()
 		cookie, err := manager.CreateToken(user, company, "ADMIN", time.Now().Add(time.Hour))
@@ -143,7 +144,7 @@ func TestGeneralPostgres(t *testing.T) {
 	if other.CountClients != 0 || other.CountOfAllDeals != 0 || other.CountTasks != 1 || len(other.Activities) != 1 || other.Activities[0].Action != "FOREIGN_EVENT" {
 		t.Fatalf("company isolation: %+v", other)
 	}
-	get(userA, companyB, "/api/general/", 403)
+	get(userA, companyB, "/api/general/", 401)
 	exec(`UPDATE users SET is_active=false WHERE id=$1`, userA)
 	get(userA, companyA, "/api/general/", 403)
 }

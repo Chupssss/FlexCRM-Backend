@@ -4,6 +4,7 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	database "FlexCRM-Backend/db"
@@ -72,6 +73,13 @@ func main() {
 	// Auth
 	authRepo := auth.SaveRepoConn(dbConnect)
 	authService := auth.NewService(authRepo, tokenManager)
+	if address, resetURL := os.Getenv("SMTP_ADDR"), os.Getenv("PASSWORD_RESET_URL"); address != "" || resetURL != "" {
+		send, err := auth.SMTPPasswordResetSender(address, os.Getenv("SMTP_USER"), os.Getenv("SMTP_PASSWORD"), os.Getenv("SMTP_FROM"), resetURL)
+		if err != nil {
+			log.Fatal("password reset configuration: ", err)
+		}
+		authService.StartPasswordReset(context.Background(), send)
+	}
 	authHandler := auth.NewHandler(authService)
 
 	// Users
@@ -104,6 +112,7 @@ func main() {
 		UsersHandler:     usersHandler,
 		PipelinesHandler: pipelinesHandler,
 		Tokenmanager:     tokenManager,
+		LookupAccount:    authRepo.LookupAccount,
 	})
 
 	log.Println("server starting on ", cfg.BaseURL)

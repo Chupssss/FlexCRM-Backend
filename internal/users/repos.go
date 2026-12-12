@@ -1,6 +1,7 @@
 package users
 
 import (
+	"FlexCRM-Backend/internal/credentials"
 	"context"
 	"errors"
 
@@ -27,7 +28,7 @@ func (r *Repository) Create(ctx context.Context, user User) (*User, error) {
 	`
 	err := r.db.QueryRow(ctx, query, user.ID, user.CompanyID, user.Email, user.Password_Hash, user.First_Name, user.Last_Name, user.Role, user.Is_active, user.Created_at, user.Updated_at).Scan(&user.ID)
 	if err != nil {
-		return nil, err
+		return nil, credentials.MapEmailConflict(err)
 	}
 	return &user, nil
 }
@@ -45,6 +46,7 @@ func (r *Repository) Update(
 			last_name = COALESCE($2, last_name),
 			role = COALESCE($3, role),
 			is_active = COALESCE($4, is_active),
+ session_version = session_version + CASE WHEN $4 IS NOT NULL AND is_active <> $4 THEN 1 ELSE 0 END,
 			updated_at = NOW()
 		WHERE id = $5 AND company_id = $6
 		RETURNING

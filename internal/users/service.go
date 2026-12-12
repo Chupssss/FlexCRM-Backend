@@ -1,9 +1,11 @@
 package users
 
 import (
+	"FlexCRM-Backend/internal/credentials"
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -25,17 +27,17 @@ func (s *Service) Create(
 	req CreateUserRequest,
 ) (*User, error) {
 
-	// Проверка данных
-	if companyID == uuid.Nil ||
-		strings.TrimSpace(req.FirstName) == "" ||
-		strings.TrimSpace(req.Email) == "" ||
-		strings.TrimSpace(req.Password) == "" {
+	firstName := strings.TrimSpace(req.FirstName)
+	if companyID == uuid.Nil || firstName == "" || strings.ContainsRune(firstName, 0) || utf8.RuneCountInString(firstName) > 100 ||
+		(utf8.RuneCountInString(req.LastName) > 100 || strings.ContainsRune(req.LastName, 0)) || (req.Role != "MANAGER" && req.Role != "EMPLOYEE") {
 		return nil, ErrInvalidUserData
 	}
-
-	// Проверка роли
-	if req.Role != "MANAGER" && req.Role != "EMPLOYEE" {
-		return nil, ErrInvalidUserData
+	email, err := credentials.Email(req.Email)
+	if err != nil {
+		return nil, err
+	}
+	if err := credentials.Password(req.Password); err != nil {
+		return nil, err
 	}
 
 	// Хеширование пароля
@@ -53,9 +55,9 @@ func (s *Service) Create(
 	user := User{
 		ID:            uuid.New(),
 		CompanyID:     companyID,
-		Email:         strings.TrimSpace(req.Email),
+		Email:         email,
 		Password_Hash: string(passwordHash),
-		First_Name:    strings.TrimSpace(req.FirstName),
+		First_Name:    firstName,
 		Last_Name:     &req.LastName,
 		Role:          req.Role,
 		Is_active:     true,
@@ -73,8 +75,17 @@ func (s *Service) Update(
 	req UpdateUserRequest,
 ) (*User, error) {
 
-	if req.FirstName != nil &&
-		strings.TrimSpace(*req.FirstName) == "" {
+	if req.FirstName == nil && req.LastName == nil && req.Role == nil && req.IsActive == nil {
+		return nil, ErrInvalidUserData
+	}
+	if req.FirstName != nil {
+		firstName := strings.TrimSpace(*req.FirstName)
+		if firstName == "" || strings.ContainsRune(firstName, 0) || utf8.RuneCountInString(firstName) > 100 {
+			return nil, ErrInvalidUserData
+		}
+		req.FirstName = &firstName
+	}
+	if req.LastName != nil && (utf8.RuneCountInString(*req.LastName) > 100 || strings.ContainsRune(*req.LastName, 0)) {
 		return nil, ErrInvalidUserData
 	}
 

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"FlexCRM-Backend/internal/general"
+	"FlexCRM-Backend/internal/middleware"
 	"FlexCRM-Backend/internal/routers"
 	"FlexCRM-Backend/internal/token"
 	"github.com/google/uuid"
@@ -66,7 +67,9 @@ func TestGeneralHTTPContract(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			repo := &stubRepository{result: &general.Response{FirstName: "Ivan", Role: "ADMIN", Tasks: []general.Task{}, Activities: []general.Activity{}}, err: tt.repoErr}
 			mux := http.NewServeMux()
-			routers.SetupRouter(mux, routers.Dependencies{GeneralHandler: general.NewHandler(general.NewService(repo)), Tokenmanager: manager})
+			routers.SetupRouter(mux, routers.Dependencies{GeneralHandler: general.NewHandler(general.NewService(repo)), Tokenmanager: manager, LookupAccount: func(context.Context, uuid.UUID, uuid.UUID) (middleware.AccountState, error) {
+				return middleware.AccountState{Role: "ADMIN", Active: true}, nil
+			}})
 			req := httptest.NewRequest("GET", tt.path, nil)
 			if tt.cookie != "" {
 				req.AddCookie(&http.Cookie{Name: "access-token", Value: tt.cookie})

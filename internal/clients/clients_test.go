@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"FlexCRM-Backend/internal/auth"
 	"FlexCRM-Backend/internal/clients"
 	"FlexCRM-Backend/internal/token"
 	"github.com/google/uuid"
@@ -25,7 +26,7 @@ func TestInvalidRequests(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := profileRouter(manager, clients.NewHandler(clients.NewService(nil)))
+	mux := profileRouter(manager, clients.NewHandler(clients.NewService(nil)), lookupTestAdmin)
 	cases := []struct{ method, path, body string }{
 		{"GET", "/api/clients/not-a-uuid/", ""},
 		{"GET", "/api/v1/clients?responsible_user_id=bad", ""},
@@ -132,7 +133,7 @@ func TestClientsDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	mux := profileRouter(manager, clients.NewHandler(clients.NewService(clients.NewRepository(db))))
+	mux := profileRouter(manager, clients.NewHandler(clients.NewService(clients.NewRepository(db))), auth.SaveRepoConn(db).LookupAccount)
 	request := func(method, path, body string, status int) []byte {
 		t.Helper()
 		r := httptest.NewRequest(method, path, strings.NewReader(body))
@@ -244,10 +245,18 @@ func TestClientsDatabase(t *testing.T) {
 	if len(tags) != 1 {
 		t.Fatal("tag update did not roll back")
 	}
+	request("GET", "/api/users/options/", "", 403)
+	employeeCookie := cookie
+	cookie, err = manager.CreateToken(adminUser, company, "ADMIN", time.Now().Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+
 	var users []clients.User
 	if err = json.Unmarshal(request("GET", "/api/users/options/", "", 200), &users); err != nil {
 		t.Fatal(err)
 	}
+	cookie = employeeCookie
 	if len(users) != 2 {
 		t.Fatal("employee list includes inactive or foreign employees")
 	}

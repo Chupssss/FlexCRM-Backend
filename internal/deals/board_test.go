@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"FlexCRM-Backend/internal/auth"
 	"FlexCRM-Backend/internal/clients"
 	"FlexCRM-Backend/internal/deals"
 	"FlexCRM-Backend/internal/pipelines"
@@ -84,6 +85,7 @@ func TestDealsPostgres(t *testing.T) {
 	routers.SetupRouter(mux, routers.Dependencies{
 		DealsHandler:     deals.NewHandler(deals.NewService(deals.NewRepository(pool))),
 		Tokenmanager:     manager,
+		LookupAccount:    auth.SaveRepoConn(pool).LookupAccount,
 		ClientsHandler:   clients.NewHandler(clients.NewService(clients.NewRepository(pool))),
 		PipelinesHandler: pipelines.NewHandler(pipelines.NewService(pipelines.NewRepository(pool))),
 		UsersHandler:     users.NewHandler(users.NewService(users.NewRepository(pool))),
@@ -184,7 +186,7 @@ func TestDealsPostgres(t *testing.T) {
 			t.Fatalf("empty stages: %s", body)
 		}
 
-		employee := request(http.MethodPost, "/api/users", `{"first_name":"Sam","email":"sam@example.com","password":"test-password","role":"EMPLOYEE"}`, cookie, http.StatusCreated)
+		employee := request(http.MethodPost, "/api/users", `{"first_name":"Sam","email":"sam@example.com","password":"Test-password1","role":"EMPLOYEE"}`, cookie, http.StatusCreated)
 		var created users.User
 		if err := json.Unmarshal(employee.Body.Bytes(), &created); err != nil || created.ID == uuid.Nil {
 			t.Fatalf("created user: %s (%v)", employee.Body, err)

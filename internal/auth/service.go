@@ -1,12 +1,16 @@
 package auth
 
 import (
+	"FlexCRM-Backend/internal/credentials"
 	"FlexCRM-Backend/internal/token"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"errors"
 	"log"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -14,8 +18,9 @@ import (
 
 // Структура сервиса содержащая структуру с подключением к бд
 type Service struct {
-	repo         *RepoConn
-	tokenManager *token.TokenManager
+	repo          *RepoConn
+	tokenManager  *token.TokenManager
+	resetRequests chan string
 }
 
 // Функция создания структуры сервиса с сохранением подключения к бд
@@ -36,9 +41,15 @@ type AuthResult struct {
 
 // Функция регистрации Админа и компании
 func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthResult, error) {
-	if len(user.Password) < 8 || len(user.Password) > 72 {
-		log.Printf("%v", ErrInvalidPassword)
-		return nil, ErrInvalidPassword
+	email, err := credentials.Email(user.Email)
+	if err != nil {
+		return nil, err
+	}
+	if err := credentials.Password(user.Password); err != nil {
+		return nil, err
+	}
+	if !validRegistrationName(user.First_name) || !validRegistrationName(user.Last_name) || !validRegistrationText(user.Company_name, 255) {
+		return nil, ErrInvalidRegistration
 	}
 	// создание юзера и компании
 	password_hash, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost)
@@ -49,7 +60,7 @@ func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthRe
 	role := "ADMIN"
 	user_id, company_id, err := serv.repo.CreateUserCompany(ctx, &CreateAdminCompanyParams{
 		Company_name: user.Company_name,
-		Email:        user.Email,
+		Email:        email,
 		PasswordHash: string(password_hash),
 		First_name:   user.First_name,
 		Last_name:    user.Last_name,
@@ -58,7 +69,7 @@ func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthRe
 	if err != nil {
 		return nil, err
 	}
-	res, err := serv.CreateTokens(ctx, user_id, company_id, role)
+	res, err := serv.createTokens(ctx, user_id, company_id, role, 0)
 	if err != nil {
 		return nil, err
 	}
@@ -68,6 +79,9 @@ func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthRe
 // Функция Логина пользователя
 func (serv *Service) Login(ctx context.Context, us *user) (*AuthResult, error) {
 	user_data, err := serv.repo.GetUserByEmail(ctx, us.Email)
+	if email := strings.TrimSpace(us.Email); errors.Is(err, ErrUserNotFound) && email != us.Email {
+		user_data, err = serv.repo.GetUserByEmail(ctx, email)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -81,7 +95,7 @@ func (serv *Service) Login(ctx context.Context, us *user) (*AuthResult, error) {
 	if !user_data.IsActive {
 		return nil, ErrUserDeactive
 	}
-	res, err := serv.CreateTokens(ctx, user_data.User_id, user_data.Company_id, user_data.Role)
+	res, err := serv.createTokens(ctx, user_data.User_id, user_data.Company_id, user_data.Role, user_data.SessionVersion)
 	if err != nil {
 		return nil, err
 	}
@@ -89,53 +103,42 @@ func (serv *Service) Login(ctx context.Context, us *user) (*AuthResult, error) {
 }
 
 // Функция по созданию refresh и access токенов
-func (serv *Service) CreateTokens(ctx context.Context, user_id, company_id uuid.UUID, role string) (*AuthResult, error) {
-	// создание refresh токена
-	refresh_token := rand.Text()
-	refresh_expires := time.Now().AddDate(0, 0, 30)
-	hash_refresh_token := sha256.Sum256([]byte(refresh_token))
-	err := serv.repo.CreateRefreshToken(ctx, user_id, hash_refresh_token[:], refresh_expires)
+func (serv *Service) createTokens(ctx context.Context, userID, companyID uuid.UUID, role string, version int64) (*AuthResult, error) {
+	refresh := rand.Text()
+	expires := time.Now().AddDate(0, 0, 30)
+	result, err := serv.sessionTokens(userID, companyID, role, version, refresh, expires)
 	if err != nil {
 		return nil, err
 	}
-	// создание access-токена
-	access_expires := time.Now().Add(15 * time.Minute)
-	access_token, err := serv.tokenManager.CreateToken(user_id, company_id, role, access_expires) //создание access токена длительностью 15 минут
-	if err != nil {
+	hash := sha256.Sum256([]byte(refresh))
+	if err := serv.repo.CreateRefreshToken(ctx, userID, hash[:], expires, version); err != nil {
 		return nil, err
 	}
-	res := AuthResult{
-		AccessToken:      access_token,
-		RefreshToken:     refresh_token,
-		AccessExpiresAt:  access_expires,
-		RefreshExpiresAt: refresh_expires,
-	}
-	return &res, nil
+	return result, nil
 }
 
-// Обработка Refresh token
-func (serv *Service) RefreshTokens(ctx context.Context, refresh_token string) (*AuthResult, error) {
-	hash_refresh_token := sha256.Sum256([]byte(refresh_token)) // хэшируем для бд
-	user_id, exp_at, err := serv.repo.GetRefreshDataByRefreshtoken(ctx, hash_refresh_token[:])
+func (serv *Service) sessionTokens(userID, companyID uuid.UUID, role string, version int64, refresh string, refreshExpires time.Time) (*AuthResult, error) {
+	accessExpires := time.Now().Add(15 * time.Minute)
+	access, err := serv.tokenManager.CreateSessionToken(userID, companyID, role, version, accessExpires)
 	if err != nil {
 		return nil, err
 	}
-	if time.Now().After(exp_at) {
-		return nil, ErrRefreshTokenExpired
-	}
-	err = serv.repo.DeleteRefreshByRefreshtoken(ctx, hash_refresh_token[:])
+	return &AuthResult{
+		AccessToken: access, RefreshToken: refresh,
+		AccessExpiresAt: accessExpires, RefreshExpiresAt: refreshExpires,
+	}, nil
+}
+
+func (serv *Service) RefreshTokens(ctx context.Context, refresh string) (*AuthResult, error) {
+	newRefresh := rand.Text()
+	expires := time.Now().AddDate(0, 0, 30)
+	oldHash := sha256.Sum256([]byte(refresh))
+	newHash := sha256.Sum256([]byte(newRefresh))
+	account, err := serv.repo.RotateRefreshToken(ctx, oldHash[:], newHash[:], expires)
 	if err != nil {
 		return nil, err
 	}
-	company_id, role, err := serv.repo.GetUserByid(ctx, user_id)
-	if err != nil {
-		return nil, err
-	}
-	res, err := serv.CreateTokens(ctx, user_id, company_id, role)
-	if err != nil {
-		return nil, err
-	}
-	return res, nil
+	return serv.sessionTokens(account.User_id, account.Company_id, account.Role, account.SessionVersion, newRefresh, expires)
 }
 
 // Функция LogOut пользователя(удаление refresh-token)
@@ -154,9 +157,15 @@ func (serv *Service) RegisterUser(ctx context.Context, user_data *ManagerOrEmplo
 		log.Printf("%v", ErrInvalidRole)
 		return uuid.Nil, ErrInvalidRole
 	}
-	if len(user_data.Password) < 8 || len(user_data.Password) > 72 {
-		log.Printf("%v", ErrInvalidPassword)
-		return uuid.Nil, ErrInvalidPassword
+	email, err := credentials.Email(user_data.Email)
+	if err != nil {
+		return uuid.Nil, err
+	}
+	if err := credentials.Password(user_data.Password); err != nil {
+		return uuid.Nil, err
+	}
+	if !validRegistrationName(user_data.First_name) || !validRegistrationName(user_data.Last_name) {
+		return uuid.Nil, ErrInvalidRegistration
 	}
 	password_hash, err := bcrypt.GenerateFromPassword([]byte(user_data.Password), bcrypt.DefaultCost)
 	if err != nil {
@@ -166,7 +175,7 @@ func (serv *Service) RegisterUser(ctx context.Context, user_data *ManagerOrEmplo
 
 	user_id, err := serv.repo.CreateUser(ctx, &UserData{
 		Company_id:   copmany_id,
-		Email:        user_data.Email,
+		Email:        email,
 		PasswordHash: string(password_hash),
 		First_name:   user_data.First_name,
 		Last_name:    user_data.Last_name,
@@ -176,4 +185,12 @@ func (serv *Service) RegisterUser(ctx context.Context, user_data *ManagerOrEmplo
 		return uuid.Nil, err
 	}
 	return user_id, nil
+}
+
+func validRegistrationName(name string) bool {
+	return validRegistrationText(name, 100)
+}
+
+func validRegistrationText(text string, limit int) bool {
+	return strings.TrimSpace(text) != "" && utf8.RuneCountInString(text) <= limit && !strings.ContainsRune(text, 0)
 }

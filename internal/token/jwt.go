@@ -23,18 +23,24 @@ func NewTokenManager(secret string) *TokenManager {
 
 // Специальные поля для payload JWT
 type CustomClaims struct {
-	User_id    uuid.UUID `json:"user_id"`
-	Role       string    `json:"role"`
-	Company_id uuid.UUID `json:"company_id"`
+	User_id        uuid.UUID `json:"user_id"`
+	Role           string    `json:"role"`
+	Company_id     uuid.UUID `json:"company_id"`
+	SessionVersion int64     `json:"session_version,omitempty"`
 	jwt.RegisteredClaims
 }
 
 // Функция создания jwt токена
 func (manager *TokenManager) CreateToken(user_id, company_id uuid.UUID, role string, expires_at time.Time) (string, error) {
+	return manager.CreateSessionToken(user_id, company_id, role, 0, expires_at)
+}
+
+func (manager *TokenManager) CreateSessionToken(user_id, company_id uuid.UUID, role string, version int64, expires_at time.Time) (string, error) {
 	claims := CustomClaims{
-		User_id:    user_id,
-		Role:       role,
-		Company_id: company_id,
+		SessionVersion: version,
+		User_id:        user_id,
+		Role:           role,
+		Company_id:     company_id,
 		RegisteredClaims: jwt.RegisteredClaims{
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			ExpiresAt: jwt.NewNumericDate(expires_at),
@@ -52,10 +58,7 @@ func (manager *TokenManager) CreateToken(user_id, company_id uuid.UUID, role str
 // Функция верификации jwt токена
 func (manager *TokenManager) VerifyToken(tokenStr string) (*CustomClaims, error) {
 	claims := &CustomClaims{}
-	token, err := jwt.NewParser().ParseWithClaims(tokenStr, claims, func(token *jwt.Token) (any, error) {
-		if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-			return nil, fmt.Errorf("unexpected signing method")
-		}
+	token, err := jwt.NewParser(jwt.WithExpirationRequired(), jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()})).ParseWithClaims(tokenStr, claims, func(token *jwt.Token) (any, error) {
 		return []byte(manager.jwtSecret), nil
 	})
 	if err != nil {

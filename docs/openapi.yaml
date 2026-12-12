@@ -94,7 +94,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 code: EMAIL_ALREADY_EXISTS
-                message: Пользователь с таким email уже зарегистрирован
+                message: Email уже используется
         '500':
           description: Внутренняя ошибка сервера
           content:
@@ -184,7 +184,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 code: EMAIL_ALREADY_EXISTS
-                message: Пользователь с таким email уже зарегистрирован
+                message: Email уже используется
         '500':
           description: Внутренняя ошибка сервера
           content:
@@ -1473,19 +1473,25 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Требуется роль ADMIN или MANAGER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Ошибка сервера
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
-      description: Только активные сотрудники компании текущего пользователя. Полный список сотрудников остаётся по адресу /api/users/.
+      description: Доступно ADMIN и MANAGER. Возвращает активных сотрудников компании.
   /api/users/:
     get:
       tags:
       - Users
       summary: Получить список сотрудников
-      description: Полный список сотрудников компании, включая неактивных. Для выбора ответственного используйте /api/users/options/.
+      description: Доступно ADMIN и MANAGER. Возвращает полный список своей компании, включая неактивных.
       operationId: getUsers
       security:
       - accessCookieAuth: []
@@ -1507,6 +1513,12 @@ paths:
               example:
                 code: UNAUTHORIZED
                 message: Требуется авторизация
+        '403':
+          description: Требуется роль ADMIN или MANAGER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Внутренняя ошибка сервера
           content:
@@ -1515,7 +1527,7 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
               example:
                 code: INTERNAL_ERROR
-                message: Не удалось получить список сотрудников
+                message: Не удалось выполнить операцию с пользователем
     post:
       tags:
       - Users
@@ -1539,12 +1551,34 @@ paths:
                 $ref: '#/components/schemas/UserRecord'
         '400':
           description: Некорректное тело запроса или обязательные поля
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Требуется роль ADMIN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email уже используется
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Не удалось создать сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/users/{id}:
     parameters:
@@ -1558,7 +1592,7 @@ paths:
       tags:
       - Users
       summary: Получить сотрудника
-      description: Любой авторизованный пользователь может получить сотрудника своей компании, включая неактивного.
+      description: Доступно ADMIN и MANAGER для сотрудников своей компании, включая неактивных.
       operationId: getUserById
       security:
       - accessCookieAuth: []
@@ -1571,17 +1605,39 @@ paths:
                 $ref: '#/components/schemas/UserRecord'
         '400':
           description: Некорректный UUID сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Сотрудник не найден в компании текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Требуется роль ADMIN или MANAGER
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Не удалось получить сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     patch:
       tags:
       - Users
       summary: Обновить сотрудника
-      description: Доступно только ADMIN для сотрудников своей компании. Пропущенные поля и значения null сохраняют текущие значения. Администратору нельзя изменить роль или отключить его учётную запись.
+      description: Доступно только ADMIN для сотрудников своей компании. Неизвестные поля отклоняются. Пропущенные поля и значения null сохраняют текущие значения. Требуется хотя бы одно непустое изменение. Роль и статус администратора защищены.
       operationId: updateUser
       security:
       - accessCookieAuth: []
@@ -1600,15 +1656,242 @@ paths:
                 $ref: '#/components/schemas/UserRecord'
         '400':
           description: Некорректный UUID, тело запроса или значения полей
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '403':
           description: Требуется роль ADMIN либо запрошено запрещённое изменение записи администратора
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Сотрудник не найден в компании текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Не удалось обновить сотрудника
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
+  /api/me:
+    get:
+      tags: [Users]
+      summary: Получить свой профиль
+      description: Доступно активным пользователям любой роли.
+      operationId: getMe
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Данные текущего пользователя
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserRecord'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Учётная запись деактивирована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/me/email:
+    patch:
+      tags: [Users]
+      summary: Изменить свой email
+      description: Требует текущий пароль. После изменения все сессии прекращают действовать.
+      operationId: changeMyEmail
+      security:
+      - accessCookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email, currentPassword]
+              properties:
+                email:
+                  type: string
+                  format: email
+                currentPassword:
+                  type: string
+                  format: password
+                  writeOnly: true
+      responses:
+        '204':
+          description: Email изменён. Выполните вход с новым email
+        '400':
+          description: Некорректные данные запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Текущий пароль неверен или учётная запись деактивирована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: Email уже используется
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/me/password:
+    patch:
+      tags: [Users]
+      summary: Изменить свой пароль
+      description: Требует текущий пароль. После изменения все сессии прекращают действовать.
+      operationId: changeMyPassword
+      security:
+      - accessCookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [currentPassword, newPassword]
+              properties:
+                currentPassword:
+                  type: string
+                  format: password
+                  writeOnly: true
+                newPassword:
+                  $ref: '#/components/schemas/NewPassword'
+      responses:
+        '204':
+          description: Пароль изменён. Выполните вход с новым паролем
+        '400':
+          description: Некорректные данные запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Требуется авторизация
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Текущий пароль неверен или учётная запись деактивирована
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/auth/forgot-password:
+    post:
+      tags: [Users]
+      summary: Запросить сброс пароля
+      description: Одинаковый ответ для существующих и отсутствующих адресов. Активному пользователю отправляется ссылка на почту.
+      operationId: requestPasswordReset
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  format: email
+      responses:
+        '202':
+          description: Запрос принят
+        '400':
+          description: Некорректные данные запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '503':
+          description: Восстановление пароля временно недоступно
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  /api/auth/reset-password:
+    post:
+      tags: [Users]
+      summary: Установить новый пароль по ссылке
+      description: Токен действует 30 минут и используется один раз. После сброса все сессии прекращают действовать.
+      operationId: resetPassword
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [token, newPassword]
+              properties:
+                token:
+                  type: string
+                newPassword:
+                  $ref: '#/components/schemas/NewPassword'
+      responses:
+        '204':
+          description: Пароль сброшен. Выполните вход с новым паролем
+        '400':
+          description: Некорректные данные запроса
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '500':
+          description: Внутренняя ошибка сервера
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/pipelines/:
     get:
       tags:
@@ -2119,17 +2402,11 @@ components:
         email:
           type: string
           format: email
-          maxLength: 255
+          maxLength: 254
           description: Email администратора новой компании
           example: admin@flexcrm.ru
         password:
-          type: string
-          format: password
-          minLength: 8
-          maxLength: 72
-          writeOnly: true
-          description: Пароль администратора; сохраняется только в виде хеша
-          example: StrongPassword123!
+          $ref: '#/components/schemas/NewPassword'
         first_name:
           type: string
           minLength: 1
@@ -2155,17 +2432,11 @@ components:
         email:
           type: string
           format: email
-          maxLength: 255
+          maxLength: 254
           description: Email создаваемого пользователя
           example: user@flexcrm.ru
         password:
-          type: string
-          format: password
-          minLength: 8
-          maxLength: 72
-          writeOnly: true
-          description: Пароль создаваемого пользователя; сохраняется только в виде хеша
-          example: StrongPassword123!
+          $ref: '#/components/schemas/NewPassword'
         first_name:
           type: string
           minLength: 1
@@ -3352,8 +3623,17 @@ components:
           items:
             type: string
             format: uuid
+    NewPassword:
+      type: string
+      format: password
+      minLength: 8
+      maxLength: 72
+      writeOnly: true
+      description: Минимум 8 символов. Максимум 72 байта UTF-8. Обязательны строчная буква, заглавная буква и цифра.
+      example: StrongPassword123!
     CreateUserRequest:
       type: object
+      additionalProperties: false
       required:
       - first_name
       - email
@@ -3363,20 +3643,22 @@ components:
         first_name:
           type: string
           minLength: 1
+          maxLength: 100
         last_name:
           type: string
+          maxLength: 100
         email:
           type: string
           format: email
         password:
-          type: string
-          minLength: 1
-          writeOnly: true
+          $ref: '#/components/schemas/NewPassword'
         role:
           type: string
           enum: [MANAGER, EMPLOYEE]
     UpdateUserRequest:
       type: object
+      additionalProperties: false
+      minProperties: 1
       properties:
         firstName:
           type: string
