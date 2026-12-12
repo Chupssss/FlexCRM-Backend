@@ -2,7 +2,15 @@ openapi: 3.0.3
 info:
   title: FlexCRM API
   version: 1.0.0
-  description: REST API системы FlexCRM
+  description: |
+    REST API системы FlexCRM.
+
+    Операции Billing используют cookie access-token. Только GET /api/v1/billing/access доступен всем ролям.
+    Для команд передавайте один Idempotency-Key UUID на запрос. Повторяйте запрос с тем же методом, путём и точными байтами тела.
+    Цены указаны в копейках RUB. Конечный момент периода не включён. Синхронная тестовая оплата требует APP_ENV=local, BILLING_TEST_PAYMENTS=true и локального IP-адреса с портом в BASE_URL (например, 127.0.0.1:8080). Без неё заказы с доплатой возвращают 402 PAYMENT_FAILED.
+
+    Рабочие методы CRM требуют TRIAL, ACTIVE или GRACE_PERIOD. После платного периода доступ сохраняется 24 часа.
+    После неоплаченного TRIAL доступ прекращается сразу. При EXPIRED сотрудники видят сообщение об обращении к администратору.
 paths:
   /api/register/:
     post:
@@ -11,7 +19,7 @@ paths:
       summary: Зарегистрировать компанию и администратора
       description: '
 
-        В одной транзакции создаёт новую компанию и её первого пользователя
+        В одной транзакции создаёт компанию, подписку NO_SUBSCRIPTION и первого пользователя
 
         с ролью `ADMIN`.
 
@@ -168,7 +176,7 @@ paths:
                 code: UNAUTHORIZED
                 message: Требуется авторизация
         '403':
-          description: Текущий пользователь не является администратором
+          description: Текущий пользователь не является администратором. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
           content:
             application/json:
               schema:
@@ -177,7 +185,7 @@ paths:
                 code: FORBIDDEN
                 message: Создавать пользователей может только администратор
         '409':
-          description: Пользователь с таким email уже существует
+          description: Пользователь с таким email уже существует. Возможен USER_LIMIT_EXCEEDED.
           content:
             application/json:
               schema:
@@ -443,7 +451,7 @@ paths:
                 code: UNAUTHORIZED
                 message: Требуется авторизация
         '403':
-          description: Пользователь не имеет доступа к ресурсу
+          description: Пользователь не имеет доступа к ресурсу. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
           content:
             application/json:
               schema:
@@ -489,6 +497,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список клиентов успешно получен
           content:
@@ -578,6 +588,14 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '409':
+          description: CLIENT_LIMIT_EXCEEDED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '201':
           description: Успешно
           content:
@@ -654,6 +672,8 @@ paths:
           format: uuid
         example: 78aa9c44-8a52-49e8-8281-751acef4032e
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Профиль клиента успешно получен
           content:
@@ -753,6 +773,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -805,6 +827,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '204':
           description: Успешно
         '400':
@@ -854,6 +878,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -902,6 +928,14 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '409':
+          description: CLIENT_LIMIT_EXCEEDED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '201':
           description: Успешно
           content:
@@ -955,6 +989,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -1012,6 +1048,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '204':
           description: Успешно
         '400':
@@ -1060,6 +1098,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -1107,6 +1147,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '201':
           description: Успешно
           content:
@@ -1160,6 +1202,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -1217,6 +1261,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '204':
           description: Успешно
         '400':
@@ -1265,6 +1311,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -1312,6 +1360,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '204':
           description: Успешно
         '400':
@@ -1361,6 +1411,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -1401,6 +1453,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '201':
           description: Успешно
           content:
@@ -1447,6 +1501,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Успешно
           content:
@@ -1490,6 +1546,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список сотрудников успешно получен
           content:
@@ -1531,6 +1589,12 @@ paths:
             schema:
               $ref: '#/components/schemas/CreateUserRequest'
       responses:
+        '409':
+          description: USER_LIMIT_EXCEEDED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '201':
           description: Сотрудник создан
           content:
@@ -1542,7 +1606,14 @@ paths:
         '401':
           description: Требуется авторизация
         '403':
-          description: Требуется роль ADMIN
+          description: Требуется роль ADMIN. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+            text/plain:
+              schema:
+                type: string
         '500':
           description: Не удалось создать сотрудника
 
@@ -1563,6 +1634,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Данные сотрудника
           content:
@@ -1592,6 +1665,12 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateUserRequest'
       responses:
+        '409':
+          description: USER_LIMIT_EXCEEDED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '200':
           description: Обновлённые данные сотрудника
           content:
@@ -1603,7 +1682,14 @@ paths:
         '401':
           description: Требуется авторизация
         '403':
-          description: Требуется роль ADMIN либо запрошено запрещённое изменение записи администратора
+          description: Требуется роль ADMIN либо запрошено запрещённое изменение записи администратора. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+            text/plain:
+              schema:
+                type: string
         '404':
           description: Сотрудник не найден в компании текущего пользователя
         '500':
@@ -1625,6 +1711,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список воронок успешно получен
           content:
@@ -1681,6 +1769,8 @@ paths:
           format: uuid
         example: 00000000-0000-4000-8000-000000000021
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список стадий успешно получен
           content:
@@ -1771,6 +1861,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Воронки со стадиями и сделками успешно получены
           content:
@@ -1892,6 +1984,8 @@ paths:
               description: null
               expected_close_at: null
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '201':
           description: Сделка успешно создана
           content:
@@ -1975,6 +2069,8 @@ paths:
             schema:
               $ref: '#/components/schemas/UpdateDealRequest'
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           $ref: '#/components/responses/UpdatedDeal'
         '400':
@@ -1998,6 +2094,8 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '204':
           description: Сделка удалена
         '400':
@@ -2039,6 +2137,8 @@ paths:
             schema:
               $ref: '#/components/schemas/MoveDealStageRequest'
       responses:
+        '403':
+          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           $ref: '#/components/responses/UpdatedDeal'
         '400':
@@ -2053,6 +2153,369 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '500':
           $ref: '#/components/responses/DealInternalError'
+  "/api/v1/billing/access":
+    get:
+      operationId: getBillingAccess
+      summary: Проверить доступ для любой роли
+      description: Для всех ролей, включая EXPIRED. Только status и can_manage.
+      parameters: []
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Access"
+              example:
+                status: EXPIRED
+                can_manage: false
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/plans":
+    get:
+      operationId: listBillingPlans
+      summary: Получить три актуальных тарифа
+      description: ADMIN, включая EXPIRED. Годовые цены уже включают скидку.
+      parameters: []
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/Plan"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/subscription":
+    get:
+      operationId: getSubscription
+      summary: Получить подписку и использование
+      description: ADMIN. При EXPIRED только сведения для возобновления, без usage.
+        prepaid — оплаченный будущий период, scheduled — отложенное изменение. Отсутствующие
+        объекты опускаются.
+      parameters: []
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Subscription"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/trial":
+    post:
+      operationId: startTrial
+      summary: Активировать TEAM на 14 суток
+      description: Только NO_SUBSCRIPTION. Повтор с новым ключом после активации даёт
+        409 TRIAL_ALREADY_USED.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Subscription"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '409':
+          "$ref": "#/components/responses/E409"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/quotes":
+    post:
+      operationId: quoteSubscription
+      summary: Рассчитать итоговую конфигурацию
+      description: Передавать полное желаемое количество пакетов. PURCHASE при первой
+        оплате или TRIAL, RENEW при GRACE_PERIOD (с конца прошлого оплаченного периода)
+        или EXPIRED (с момента успешной оплаты), CHANGE при ACTIVE. Сервер определяет
+        дату, пересчитывает цену и даёт рекомендацию. При TRIAL пакеты недоступны. Расчёт
+        не меняет доступ. При покупке во время TRIAL оплаченный период начинается в
+        конце пробного. Расчёт действителен до confirm_before, максимум 15 минут.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/QuoteRequest"
+      responses:
+        '201':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Quote"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '409':
+          "$ref": "#/components/responses/E409"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/orders":
+    post:
+      operationId: confirmBillingQuote
+      summary: Подтвердить расчёт
+      description: Идентификаторы заказа и расчёта совпадают. Сервер повторно проверяет
+        срок, состояние подписки и доступные места. В тестовом режиме оплата синхронная,
+        реальные деньги не списываются. APPLIED означает подтверждение заказа, включая
+        предоплату будущего периода. SCHEDULED означает отложенное изменение без оплаты
+        сейчас.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - quote_id
+              properties:
+                quote_id:
+                  type: string
+                  format: uuid
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '402':
+          "$ref": "#/components/responses/E402"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '404':
+          "$ref": "#/components/responses/E404"
+        '409':
+          "$ref": "#/components/responses/E409"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/orders/{id}":
+    get:
+      operationId: getBillingOrder
+      summary: Проверить результат подтверждения
+      description: Доступен администратору даже при EXPIRED. Заказы других компаний
+        возвращают 404.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '404':
+          "$ref": "#/components/responses/E404"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+    delete:
+      operationId: cancelScheduledChange
+      summary: Отменить отложенное изменение
+      description: Только SCHEDULED до наступления даты изменения. Предоплаченный период
+        не отменяется.
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Order"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '404':
+          "$ref": "#/components/responses/E404"
+        '409':
+          "$ref": "#/components/responses/E409"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/auto-renew":
+    put:
+      operationId: setBillingAutoRenew
+      summary: Включить или выключить автопродление
+      description: Только для оплаченной подписки до её окончания. Для включения требуется
+        сохранённый способ оплаты.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/AutoRenew"
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/AutoRenew"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '409':
+          "$ref": "#/components/responses/E409"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
+  "/api/v1/billing/payments":
+    get:
+      operationId: listPayments
+      summary: Получить историю платежей
+      description: ADMIN до блокировки. От новых к старым, курсор непрозрачный.
+      parameters:
+      - name: cursor
+        in: query
+        schema:
+          type: string
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          format: int32
+          minimum: 1
+          maximum: 100
+          default: 20
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/PaymentPage"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
 components:
   securitySchemes:
     accessCookieAuth:
@@ -2099,6 +2562,56 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    E400:
+      description: VALIDATION_ERROR
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    E401:
+      description: UNAUTHORIZED
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    E402:
+      description: PAYMENT_FAILED
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    E403:
+      description: SUBSCRIPTION_ADMIN_REQUIRED или SUBSCRIPTION_EXPIRED
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    E404:
+      description: NOT_FOUND, включая объекты чужой компании
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    E409:
+      description: TRIAL_ALREADY_USED, TRIAL_ADDONS_UNAVAILABLE, PLAN_DOWNGRADE_CONFLICT,
+        QUOTE_STALE, IDEMPOTENCY_CONFLICT, PAYMENT_METHOD_REQUIRED, CHANGE_PENDING.
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    E500:
+      description: INTERNAL_ERROR
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
+    CRMSubscriptionError:
+      description: SUBSCRIPTION_REQUIRED до активации или SUBSCRIPTION_EXPIRED после окончания
+        доступа.
+      content:
+        application/json:
+          schema:
+            "$ref": "#/components/schemas/ErrorResponse"
   schemas:
     RegisterRequest:
       type: object
@@ -3104,6 +3617,43 @@ components:
       - code
       - message
       properties:
+        details:
+          type: object
+          additionalProperties: false
+          properties:
+            resource:
+              type: string
+              enum:
+              - users
+              - clients
+              - pipelines
+            current:
+              type: integer
+              format: int64
+              minimum: 0
+            limit:
+              type: integer
+              format: int64
+              minimum: 0
+            plan:
+              type: string
+              enum:
+              - START
+              - TEAM
+              - BUSINESS
+            can_purchase_addon:
+              type: boolean
+            addon_price:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            currency:
+              type: string
+              enum:
+              - RUB
+          description: Сведения о лимите для администратора. Цена дополнительного пакета указана
+            за месяц в копейках.
         code:
           type: string
           description: Машиночитаемый код ошибки
@@ -3438,3 +3988,434 @@ components:
         Updated_at:
           type: string
           format: date-time
+    Plan:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - code
+      - limits
+      - monthly
+      - yearly
+      properties:
+        id:
+          type: string
+          format: uuid
+        code:
+          type: string
+          enum:
+          - START
+          - TEAM
+          - BUSINESS
+        limits:
+          type: object
+          additionalProperties: false
+          required:
+          - users
+          - clients
+          - pipelines
+          properties:
+            users:
+              type: integer
+              format: int32
+              minimum: 0
+            clients:
+              type: integer
+              format: int32
+              minimum: 0
+            pipelines:
+              type: integer
+              format: int32
+              minimum: 0
+        monthly:
+          type: object
+          additionalProperties: false
+          required:
+          - base
+          - extra_user
+          - extra_1000_clients
+          - extra_pipeline
+          properties:
+            base:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            extra_user:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            extra_1000_clients:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            extra_pipeline:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+        yearly:
+          type: object
+          additionalProperties: false
+          required:
+          - base
+          - extra_user
+          - extra_1000_clients
+          - extra_pipeline
+          properties:
+            base:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            extra_user:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            extra_1000_clients:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+            extra_pipeline:
+              type: integer
+              format: int64
+              minimum: 0
+              description: Целое число копеек, RUB
+    Packs:
+      type: object
+      additionalProperties: false
+      required:
+      - extra_users
+      - client_packs
+      - extra_pipelines
+      properties:
+        extra_users:
+          type: integer
+          format: int32
+          minimum: 0
+        client_packs:
+          type: integer
+          format: int32
+          minimum: 0
+          description: Число пакетов по 1 000 записей
+        extra_pipelines:
+          type: integer
+          format: int32
+          minimum: 0
+    Usage:
+      type: object
+      additionalProperties: false
+      required:
+      - base_limit
+      - additional
+      - total_limit
+      - used
+      - available
+      - over_limit
+      properties:
+        base_limit:
+          type: integer
+          format: int64
+          minimum: 0
+        additional:
+          type: integer
+          format: int64
+          minimum: 0
+        total_limit:
+          type: integer
+          format: int64
+          minimum: 0
+        used:
+          type: integer
+          format: int64
+          minimum: 0
+        available:
+          type: integer
+          format: int64
+          minimum: 0
+        over_limit:
+          type: integer
+          format: int64
+          minimum: 0
+    Access:
+      type: object
+      additionalProperties: false
+      required:
+      - status
+      - can_manage
+      properties:
+        status:
+          type: string
+          enum:
+          - NO_SUBSCRIPTION
+          - TRIAL
+          - ACTIVE
+          - GRACE_PERIOD
+          - EXPIRED
+        can_manage:
+          type: boolean
+    Period:
+      type: object
+      additionalProperties: false
+      required:
+      - plan_id
+      - plan
+      - cycle
+      - packages
+      - starts_at
+      - ends_at
+      - cycle_start
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        plan:
+          type: string
+          enum:
+          - START
+          - TEAM
+          - BUSINESS
+        cycle:
+          type: string
+          enum:
+          - TRIAL
+          - MONTHLY
+          - YEARLY
+        packages:
+          "$ref": "#/components/schemas/Packs"
+        starts_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        cycle_start:
+          type: string
+          format: date-time
+    Subscription:
+      type: object
+      additionalProperties: false
+      required:
+      - access
+      - trial_used
+      - auto_renew
+      properties:
+        access:
+          "$ref": "#/components/schemas/Access"
+        trial_used:
+          type: boolean
+        auto_renew:
+          type: boolean
+        current_or_last:
+          "$ref": "#/components/schemas/Period"
+        prepaid:
+          "$ref": "#/components/schemas/Period"
+        scheduled:
+          "$ref": "#/components/schemas/Order"
+        grace_ends_at:
+          type: string
+          format: date-time
+        delete_after:
+          description: Через 365 суток после регистрации без активации, конца неоплаченного
+            TRIAL или конца GRACE_PERIOD.
+          type: string
+          format: date-time
+        usage:
+          type: object
+          additionalProperties: false
+          required:
+          - users
+          - clients
+          - pipelines
+          properties:
+            users:
+              "$ref": "#/components/schemas/Usage"
+            clients:
+              "$ref": "#/components/schemas/Usage"
+            pipelines:
+              "$ref": "#/components/schemas/Usage"
+        recurring:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+    Target:
+      type: object
+      additionalProperties: false
+      required:
+      - plan_id
+      - cycle
+      - packages
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        cycle:
+          type: string
+          enum:
+          - MONTHLY
+          - YEARLY
+        packages:
+          "$ref": "#/components/schemas/Packs"
+        deactivate_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          uniqueItems: true
+          description: Сотрудники для деактивации при уменьшении мест. ADMIN запрещён.
+    QuoteRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - kind
+      - target
+      properties:
+        kind:
+          type: string
+          enum:
+          - PURCHASE
+          - CHANGE
+          - RENEW
+        target:
+          "$ref": "#/components/schemas/Target"
+    Quote:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - confirm_before
+      - effective_at
+      - ends_at
+      - target
+      - due_now
+      - recurring
+      - unused_credit
+      - target_remainder
+      properties:
+        id:
+          type: string
+          format: uuid
+        confirm_before:
+          type: string
+          format: date-time
+        effective_at:
+          type: string
+          format: date-time
+        ends_at:
+          type: string
+          format: date-time
+        target:
+          "$ref": "#/components/schemas/Target"
+        due_now:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+        recurring:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+        unused_credit:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+        target_remainder:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+        recommended_target:
+          "$ref": "#/components/schemas/Target"
+        recommended_cost:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+    Order:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - state
+      - quote
+      properties:
+        id:
+          type: string
+          format: uuid
+        state:
+          type: string
+          enum:
+          - QUOTED
+          - PENDING
+          - SCHEDULED
+          - APPLIED
+          - CANCELED
+          - FAILED
+          - REVIEW
+        quote:
+          "$ref": "#/components/schemas/Quote"
+        payment_id:
+          type: string
+          format: uuid
+    Payment:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - order_id
+      - amount
+      - state
+      - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        order_id:
+          type: string
+          format: uuid
+        amount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: Целое число копеек, RUB
+        state:
+          type: string
+          enum:
+          - PENDING
+          - SUCCEEDED
+          - FAILED
+          - CANCELED
+          - REVIEW
+        created_at:
+          type: string
+          format: date-time
+        paid_at:
+          type: string
+          format: date-time
+    PaymentPage:
+      type: object
+      additionalProperties: false
+      required:
+      - items
+      properties:
+        items:
+          type: array
+          items:
+            "$ref": "#/components/schemas/Payment"
+        next_cursor:
+          type: string
+    AutoRenew:
+      type: object
+      additionalProperties: false
+      required:
+      - auto_renew
+      properties:
+        auto_renew:
+          type: boolean
