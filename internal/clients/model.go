@@ -1,6 +1,9 @@
 package clients
 
 import (
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"github.com/google/uuid"
 	"time"
 )
@@ -41,8 +44,13 @@ type ClientInput struct {
 }
 
 type Contact struct {
-	ID uuid.UUID `json:"id"`
-	ContactInput
+	ID        uuid.UUID `json:"id"`
+	FirstName string    `json:"first_name"`
+	LastName  *string   `json:"last_name"`
+	Position  *string   `json:"position"`
+	Email     *string   `json:"email"`
+	Phone     *string   `json:"phone"`
+	IsPrimary bool      `json:"is_primary"`
 }
 
 type ContactInput struct {
@@ -52,6 +60,25 @@ type ContactInput struct {
 	Email     *string `json:"email"`
 	Phone     *string `json:"phone"`
 	IsPrimary bool    `json:"is_primary"`
+}
+
+func (input *ContactInput) UnmarshalJSON(data []byte) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(data, &fields); err != nil {
+		return err
+	}
+	if value, exists := fields["is_primary"]; exists && bytes.Equal(bytes.TrimSpace(value), []byte("null")) {
+		return fmt.Errorf("is_primary must be a boolean")
+	}
+	type contactInput ContactInput
+	var decoded contactInput
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&decoded); err != nil {
+		return err
+	}
+	*input = ContactInput(decoded)
+	return nil
 }
 
 type User struct {

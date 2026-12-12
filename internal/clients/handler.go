@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Handler struct{ service *Service }
@@ -43,13 +42,12 @@ func writeError(w http.ResponseWriter, status int, code, message string) {
 }
 
 func handleError(w http.ResponseWriter, err error) {
-	var dbError *pgconn.PgError
 	switch {
 	case errors.Is(err, ErrNotFound):
 		writeError(w, http.StatusNotFound, "NOT_FOUND", "Запись не найдена")
 	case errors.Is(err, ErrInvalid):
 		writeError(w, http.StatusBadRequest, "INVALID_DATA", "Проверьте обязательные поля и связанные записи")
-	case errors.Is(err, ErrConflict), errors.As(err, &dbError) && dbError.Code == "23503":
+	case errors.Is(err, ErrConflict):
 		writeError(w, http.StatusConflict, "CLIENT_HAS_LINKED_RECORDS", "У клиента есть сделки или задачи. Сначала перенесите их к другому клиенту")
 	default:
 		log.Printf("clients: %v", err)
