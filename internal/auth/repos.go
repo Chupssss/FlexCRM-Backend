@@ -59,6 +59,9 @@ func (repo *RepoConn) CreateUserCompany(ctx context.Context, user *CreateAdminCo
 		}
 		return uuid.Nil, uuid.Nil, err
 	}
+	if _, err = tx.Exec(ctx, "INSERT INTO billing_subscriptions(company_id) VALUES ($1)", company_id); err != nil {
+		return uuid.Nil, uuid.Nil, err
+	}
 	err = tx.Commit(ctx) // заканчиваем транзакцию
 	if err != nil {
 		log.Printf("%v", err)

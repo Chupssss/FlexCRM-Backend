@@ -3,7 +3,10 @@ package routers
 import (
 	"net/http"
 
+	"github.com/jackc/pgx/v5/pgxpool"
+
 	"FlexCRM-Backend/internal/auth"
+	"FlexCRM-Backend/internal/billing"
 	"FlexCRM-Backend/internal/clients"
 	"FlexCRM-Backend/internal/deals"
 	"FlexCRM-Backend/internal/general"
@@ -15,6 +18,7 @@ import (
 )
 
 type Dependencies struct {
+	Pool             *pgxpool.Pool
 	GeneralHandler   *general.Handler
 	DealsHandler     *deals.Handler
 	HealthHandler    *health.Handler
@@ -26,6 +30,15 @@ type Dependencies struct {
 }
 
 func SetupRouter(mux *http.ServeMux, deps Dependencies) {
+	authRequired := middleware.Auth(deps.Tokenmanager)
+	protected := authRequired
+	if deps.Pool != nil {
+		billing.NewHandler(deps.Pool).Register(mux, deps.Tokenmanager)
+		protected = func(next http.Handler) http.Handler {
+			return authRequired(middleware.Subscription(deps.Pool, next))
+		}
+	}
+
 	// Health
 	mux.HandleFunc("GET /api/health", deps.HealthHandler.HealthCheck)
 	mux.HandleFunc("GET /api/health/{$}", deps.HealthHandler.HealthCheck)
@@ -38,13 +51,13 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	mux.Handle(
 		"POST /api/register/user",
-		middleware.Auth(deps.Tokenmanager)(
+		protected(
 			http.HandlerFunc(deps.AuthHandler.RegisterUser),
 		),
 	)
 
 	// Главная страница
-	generalHandler := middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(deps.GeneralHandler.Get))
+	generalHandler := protected(http.HandlerFunc(deps.GeneralHandler.Get))
 	mux.Handle("GET /api/general", generalHandler)
 	mux.Handle("GET /api/general/{$}", generalHandler)
 
@@ -60,7 +73,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"DELETE /api/deals/{id}", deps.DealsHandler.Delete},
 	}
 	for _, route := range dealRoutes {
-		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		handler := protected(route.handler)
 		mux.Handle(route.pattern, handler)
 		mux.Handle(route.pattern+"/{$}", handler)
 	}
@@ -91,7 +104,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	}
 
 	for _, route := range clientRoutes {
-		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		handler := protected(route.handler)
 		mux.Handle(route.method+" /api/clients"+route.path, handler)
 		mux.Handle(route.method+" /api/clients"+route.path+"/{$}", handler)
 	}
@@ -112,7 +125,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	for _, prefix := range []string{"/api/users", "/api/v1/users"} {
 		for _, route := range userRoutes {
-			handler := middleware.Auth(deps.Tokenmanager)(
+			handler := protected(
 				route.handler,
 			)
 
@@ -129,12 +142,12 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	}
 
 	for _, prefix := range []string{"/api", "/api/v1"} {
-		mux.Handle("GET "+prefix+"/users/options", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetUsers)))
-		mux.Handle("GET "+prefix+"/users/options/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetUsers)))
-		mux.Handle("GET "+prefix+"/tags", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetTags)))
-		mux.Handle("GET "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.GetTags)))
-		mux.Handle("POST "+prefix+"/tags", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
-		mux.Handle("POST "+prefix+"/tags/{$}", middleware.Auth(deps.Tokenmanager)(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("GET "+prefix+"/users/options", protected(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/users/options/{$}", protected(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/tags", protected(http.HandlerFunc(h.GetTags)))
+		mux.Handle("GET "+prefix+"/tags/{$}", protected(http.HandlerFunc(h.GetTags)))
+		mux.Handle("POST "+prefix+"/tags", protected(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("POST "+prefix+"/tags/{$}", protected(http.HandlerFunc(h.CreateTag)))
 	}
 
 	pipelineRoutes := []struct {
@@ -147,7 +160,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"/api/v1/pipelines/{pipeline_id}/stages", deps.PipelinesHandler.Get_Stages},
 	}
 	for _, route := range pipelineRoutes {
-		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		handler := protected(route.handler)
 		mux.Handle("GET "+route.path, handler)
 		mux.Handle("GET "+route.path+"/{$}", handler)
 	}

@@ -322,6 +322,8 @@ func (h *Handler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	user_id, err := h.service.RegisterUser(ctx, &user, current_user.Company_id)
 	if err != nil {
 		switch {
+		case customerror.SendSubscriptionError(w, err, true):
+			return
 		case errors.Is(err, ErrInvalidRole):
 			customerror.SendError(w, &customerror.AppError{Code: "VALIDATION_ERROR",
 				Message:    "Проверьте данные пользователя",
