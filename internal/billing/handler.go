@@ -35,10 +35,13 @@ type apiError struct {
 	Status  int    `json:"-"`
 	Code    string `json:"code"`
 	Message string `json:"message"`
+	Details any    `json:"details,omitempty"`
 }
 
-func (e *apiError) Error() string                    { return e.Code }
-func failure(status int, code, message string) error { return &apiError{status, code, message} }
+func (e *apiError) Error() string { return e.Code }
+func failure(status int, code, message string) error {
+	return &apiError{Status: status, Code: code, Message: message}
+}
 
 var invalidRequest = failure(400, "VALIDATION_ERROR", "Проверьте параметры запроса")
 
@@ -57,7 +60,7 @@ func (h *Handler) Register(mux *http.ServeMux, tm *token.TokenManager) {
 				var problem *apiError
 				if !errors.As(err, &problem) {
 					log.Printf("billing %s: %v", route.path, err)
-					problem = &apiError{500, "INTERNAL_ERROR", "Внутренняя ошибка сервера"}
+					problem = &apiError{Status: 500, Code: "INTERNAL_ERROR", Message: "Внутренняя ошибка сервера"}
 				}
 				status = problem.Status
 				body, _ = json.Marshal(problem)

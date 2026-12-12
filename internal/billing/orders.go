@@ -2,6 +2,7 @@ package billing
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"time"
@@ -43,7 +44,15 @@ func checkSeats(ctx context.Context, tx pgx.Tx, company uuid.UUID, t target, lim
 		return err
 	}
 	if selected != int64(len(t.Deactivate)) || selected != max(0, active-limit) {
-		return failure(409, "PLAN_DOWNGRADE_CONFLICT", "Укажите сотрудников для освобождения недостающих мест")
+		// При EXPIRED список CRM закрыт. Для выбора мест при оплате нужны только ID и имена.
+		var options json.RawMessage
+		err = tx.QueryRow(ctx, `SELECT coalesce(json_agg(json_build_object('id',id,'name',concat_ws(' ',first_name,last_name)) ORDER BY first_name,last_name,id),'[]'::json)
+ FROM users WHERE company_id=$1 AND is_active AND role<>'ADMIN'`, company).Scan(&options)
+		if err != nil {
+			return err
+		}
+		return &apiError{Status: 409, Code: "PLAN_DOWNGRADE_CONFLICT", Message: "Укажите сотрудников для освобождения недостающих мест",
+			Details: map[string]any{"resource": "users", "current": active, "limit": limit, "required_deactivations": max(0, active-limit), "seat_options": options}}
 	}
 	return nil
 }

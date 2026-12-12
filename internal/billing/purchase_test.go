@@ -132,4 +132,14 @@ func TestPurchaseAndRenew(t *testing.T) {
 	if err := pool.QueryRow(ctx, "SELECT count(*)=1 AND bool_and(id=$1) FROM companies", c).Scan(&ok); err != nil || !ok {
 		t.Fatalf("retention: %v", err)
 	}
+
+	// Когда доступ к CRM закрыт, администратор всё ещё может выбрать места при оплате.
+	exec("INSERT INTO users(company_id,email,first_name,password_hash,role,created_at,updated_at) VALUES($1,'staff@example.test','Staff','test','EMPLOYEE',now(),now())", c)
+	exec("UPDATE billing_plans SET users_limit=1 WHERE code='START'")
+	exec("UPDATE billing_periods SET starts_at=starts_at-interval '60 days',cycle_start=cycle_start-interval '60 days',ends_at=ends_at-interval '60 days' WHERE company_id=$1", c)
+	conflict := call("POST", "quotes", strings.Replace(change, "CHANGE", "RENEW", 1), uuid.NewString(), 409)
+	details := conflict["details"].(map[string]any)
+	if details["required_deactivations"] != float64(1) || len(details["seat_options"].([]any)) != 1 {
+		t.Fatal(conflict)
+	}
 }

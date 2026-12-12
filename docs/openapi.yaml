@@ -3621,6 +3621,21 @@ components:
           type: object
           additionalProperties: false
           properties:
+            required_deactivations:
+              type: integer
+              minimum: 0
+            seat_options:
+              type: array
+              description: При PLAN_DOWNGRADE_CONFLICT администратор выбирает места для отключения и передаёт deactivate_user_ids при повторном расчёте.
+              items:
+                type: object
+                required: [id, name]
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  name:
+                    type: string
             resource:
               type: string
               enum:
