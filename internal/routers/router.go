@@ -90,18 +90,10 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"PUT", "/{id}/tags", h.SetTags},
 	}
 
-	for _, prefix := range []string{"/api/clients", "/api/v1/clients"} {
-		for _, route := range clientRoutes {
-			handler := middleware.Auth(deps.Tokenmanager)(route.handler)
-			mux.Handle(
-				route.method+" "+prefix+route.path,
-				handler,
-			)
-			mux.Handle(
-				route.method+" "+prefix+route.path+"/{$}",
-				handler,
-			)
-		}
+	for _, route := range clientRoutes {
+		handler := middleware.Auth(deps.Tokenmanager)(route.handler)
+		mux.Handle(route.method+" /api/clients"+route.path, handler)
+		mux.Handle(route.method+" /api/clients"+route.path+"/{$}", handler)
 	}
 
 	// Users
