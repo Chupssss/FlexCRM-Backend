@@ -147,6 +147,9 @@ jobs:
     if: vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
     environment: staging
     concurrency:
       group: staging-deploy
@@ -160,15 +163,11 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
           IMAGE: ${{ needs.image.outputs.image }}:${{ github.sha }}
           COMMIT_SHA: ${{ github.sha }}
+          REGISTRY_USER: ${{ github.actor }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           install -m 700 -d ~/.ssh
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- '$COMMIT_SHA' '$IMAGE'" <<'REMOTE'
-          set -euo pipefail
-          cd /opt/flexcrm
-          git fetch origin "$1"
-          git checkout --detach "$1"
-          IMAGE="$2" bash scripts/deploy.sh
-          REMOTE
+          printf '%s' "$REGISTRY_TOKEN" | ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "bash /opt/flexcrm/scripts/remote-deploy.sh '$COMMIT_SHA' '$IMAGE' '$REGISTRY_USER'"

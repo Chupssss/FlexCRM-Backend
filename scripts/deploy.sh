@@ -21,5 +21,12 @@ mv "$backup.tmp" "$backup"
 app_address=$("${compose[@]}" port app 8080)
 web_address=$("${compose[@]}" port web 8080)
 APP_PORT="${app_address##*:}" WEB_PORT="${web_address##*:}" bash scripts/smoke.sh
+for name in IMAGE WEB_IMAGE; do
+  if grep -q "^${name}=" .env; then
+    sed -i "s|^${name}=.*|${name}=${!name}|" .env
+  else
+    printf '\n%s=%s\n' "$name" "${!name}" >> .env
+  fi
+done
 printf '%s\n' "$IMAGE" > .deployed-image
 echo "Deployed $IMAGE"
