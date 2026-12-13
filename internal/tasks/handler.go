@@ -23,6 +23,8 @@ type Handler struct{ pool *pgxpool.Pool }
 func NewHandler(pool *pgxpool.Pool) *Handler { return &Handler{pool: pool} }
 
 type Task struct {
+	CompanyID    uuid.UUID  `json:"company_id"`
+	CreatedBy    uuid.UUID  `json:"created_by"`
 	ID           uuid.UUID  `json:"id"`
 	Title        string     `json:"title"`
 	Description  *string    `json:"description"`
@@ -59,13 +61,13 @@ var notFound = errors.New("task not found")
 var invalid = errors.New("invalid task")
 var forbidden = errors.New("forbidden task operation")
 
-const columns = `t.id,t.title,t.description,t.assignee_id,
+const columns = `t.id,t.company_id,t.created_by,t.title,t.description,t.assignee_id,
  (SELECT NULLIF(trim(concat_ws(' ',u.first_name,u.last_name)),'') FROM users u WHERE u.id=t.assignee_id AND u.company_id=t.company_id),
  t.client_id,t.deal_id,t.status,t.priority,t.due_at,t.completed_at,t.created_at,t.updated_at`
 
 func scan(row pgx.Row) (Task, error) {
 	var t Task
-	err := row.Scan(&t.ID, &t.Title, &t.Description, &t.AssigneeID, &t.AssigneeName, &t.ClientID, &t.DealID, &t.Status, &t.Priority, &t.DueAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt)
+	err := row.Scan(&t.ID, &t.CompanyID, &t.CreatedBy, &t.Title, &t.Description, &t.AssigneeID, &t.AssigneeName, &t.ClientID, &t.DealID, &t.Status, &t.Priority, &t.DueAt, &t.CompletedAt, &t.CreatedAt, &t.UpdatedAt)
 	return t, err
 }
 func fail(w http.ResponseWriter, err error) {

@@ -24,7 +24,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func accessDB(t *testing.T, apply23 bool) *pgxpool.Pool {
+func accessDB(t *testing.T, apply24 bool) *pgxpool.Pool {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -58,7 +58,7 @@ func accessDB(t *testing.T, apply23 bool) *pgxpool.Pool {
 		t.Fatal(err)
 	}
 	for _, file := range files {
-		if !apply23 && strings.Contains(file, "000023_") {
+		if !apply24 && strings.Contains(file, "000024_") {
 			continue
 		}
 		b, err := os.ReadFile(file)
@@ -220,7 +220,17 @@ func TestTasksTenantIsolationAndProfileWithoutSubscription(t *testing.T) {
 	if strings.Contains(string(data), task.ID.String()) {
 		t.Fatal("foreign task leaked")
 	}
-	f.call(t, employee, "GET", path, "", 200)
+	own := f.call(t, employee, "GET", path, "", 200)
+	var scope struct {
+		CompanyID uuid.UUID `json:"company_id"`
+		CreatedBy uuid.UUID `json:"created_by"`
+	}
+	if err := json.Unmarshal(own, &scope); err != nil {
+		t.Fatal(err)
+	}
+	if scope.CompanyID != manager.company || scope.CreatedBy != manager.id {
+		t.Fatalf("wrong task ownership: %s", own)
+	}
 	f.call(t, employee, "PATCH", path, `{"status":"IN_PROGRESS"}`, 200)
 	unassigned := f.call(t, admin, "POST", "/api/tasks/", `{"title":"Unassigned"}`, 201)
 	var hidden struct {
@@ -275,7 +285,7 @@ func TestSubscriptionBackfillMigration(t *testing.T) {
 	if _, err := pool.Exec(ctx, "INSERT INTO billing_periods(company_id,plan_id,cycle,cycle_start,starts_at,ends_at) SELECT $1,id,'TRIAL',now(),now(),now()+interval '336 hours' FROM billing_plans WHERE code='TEAM'", existing); err != nil {
 		t.Fatal(err)
 	}
-	for _, file := range []string{"000023_client_position_source.up.sql", "000023_client_position_source.down.sql", "000023_client_position_source.up.sql"} {
+	for _, file := range []string{"000024_repair_billing_and_task_indexes.up.sql", "000024_repair_billing_and_task_indexes.down.sql", "000024_repair_billing_and_task_indexes.up.sql"} {
 		b, err := os.ReadFile("../../migrations/" + file)
 		if err != nil {
 			t.Fatal(err)

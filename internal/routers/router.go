@@ -64,6 +64,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	// Health
 	mux.HandleFunc("GET /api/health", deps.HealthHandler.HealthCheck)
+	mux.HandleFunc("GET /api/ready", deps.HealthHandler.Ready)
 	mux.HandleFunc("GET /api/health/{$}", deps.HealthHandler.HealthCheck)
 
 	// Auth

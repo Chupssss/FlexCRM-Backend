@@ -1,4 +1,3 @@
-ALTER TABLE clients ADD COLUMN position varchar(150), ADD COLUMN source varchar(150);
 CREATE INDEX tasks_company_due ON tasks(company_id,due_at,id);
 CREATE INDEX tasks_company_assignee ON tasks(company_id,assignee_id);
 

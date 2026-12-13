@@ -3174,6 +3174,14 @@ components:
       - created_at
       - updated_at
       properties:
+        company_id:
+          type: string
+          format: uuid
+          readOnly: true
+        created_by:
+          type: string
+          format: uuid
+          readOnly: true
         title: &1
           type: string
           maxLength: 255

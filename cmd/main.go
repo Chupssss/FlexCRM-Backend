@@ -4,6 +4,9 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	database "FlexCRM-Backend/db"
@@ -14,6 +17,7 @@ import (
 	"FlexCRM-Backend/internal/deals"
 	"FlexCRM-Backend/internal/general"
 	"FlexCRM-Backend/internal/health"
+	"FlexCRM-Backend/internal/metrics"
 	"FlexCRM-Backend/internal/pipelines"
 	"FlexCRM-Backend/internal/routers"
 	"FlexCRM-Backend/internal/token"
@@ -23,6 +27,8 @@ import (
 )
 
 func main() {
+	appCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	// Загрузка переменных окружения
 	if err := godotenv.Load(); err != nil {
 		log.Println("config: error loading .env file, use base variables")
@@ -32,10 +38,20 @@ func main() {
 
 	// HTTP сервер
 	mux := http.NewServeMux()
+	handler, metricsHandler := metrics.New(mux)
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("GET /metrics", metricsHandler)
+	metricsServer := &http.Server{
+		Addr:              cfg.MetricsAddr,
+		Handler:           metricsMux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
 	server := &http.Server{
 		Addr:              cfg.BaseURL,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -97,7 +113,7 @@ func main() {
 
 	// Регистрация маршрутов
 	billingService := billing.NewService(billing.NewRepository(dbConnect))
-	go billingService.Run(context.Background())
+	go billingService.Run(appCtx)
 	routers.SetupRouter(mux, routers.Dependencies{
 		BillingHandler:   billing.NewHandler(billingService),
 		Pool:             dbConnect,
@@ -112,10 +128,32 @@ func main() {
 	})
 
 	log.Println("server starting on ", cfg.BaseURL)
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-appCtx.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			log.Println("server shutdown: ", err)
+			server.Close()
+		}
+		if err := metricsServer.Shutdown(ctx); err != nil {
+			log.Println("metrics shutdown: ", err)
+			metricsServer.Close()
+		}
+	}()
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Println("metrics server: ", err)
+			stop()
+		}
+	}()
 
 	// Запуск сервера
 	if err := server.ListenAndServe(); err != nil &&
 		err != http.ErrServerClosed {
 		log.Fatal("server error: ", err)
 	}
+	<-shutdownDone
 }
