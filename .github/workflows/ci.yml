@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend checks
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: crm_test
+          POSTGRES_PASSWORD: crm_test
+          POSTGRES_DB: crm_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U crm_test -d crm_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: &test_database_url postgres://crm_test:crm_test@127.0.0.1:5432/crm_test?sslmode=disable
+      CLIENTS_TEST_DATABASE_URL: *test_database_url
+      BILLING_TEST_DATABASE_URL: *test_database_url
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Run static analysis
+        run: go vet ./...
+      - name: Run tests
+        # The migrations create btree_gist in the shared public schema.
+        run: go test -count=1 -p=1 ./...
+      - name: Build backend
+        run: go build ./...
