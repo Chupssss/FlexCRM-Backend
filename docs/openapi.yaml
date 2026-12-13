@@ -2440,6 +2440,50 @@ paths:
       - Billing
       security:
       - accessCookieAuth: []
+  "/api/v1/billing/test/finish-trial":
+    post:
+      operationId: finishTrialForTest
+      summary: Завершить пробный период в локальном тесте
+      description: >-
+        Только ADMIN, APP_ENV=local, BILLING_TEST_PAYMENTS=true и BASE_URL на loopback IP.
+        Тело запроса отсутствует. Переносит полный 336-часовой пробный период в прошлое.
+        Если есть будущий период, оплаченный через provider=test, активирует его сейчас
+        без повторного списания. Иначе доступ становится EXPIRED, можно оплатить RENEW
+        с дополнительными пакетами. Не меняет обычные правила расчёта стоимости.
+        Вне локального тестового режима возвращает 404. При отсутствии текущего TRIAL
+        возвращает 409 TRIAL_TEST_NOT_AVAILABLE, при нетестовом будущем платеже —
+        409 TEST_PAYMENT_REQUIRED. Повтор с тем же Idempotency-Key возвращает сохранённый результат.
+      parameters:
+      - name: Idempotency-Key
+        in: header
+        required: true
+        schema:
+          type: string
+          format: uuid
+        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
+      responses:
+        '200':
+          description: Успешное выполнение
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Subscription"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '403':
+          "$ref": "#/components/responses/E403"
+        '404':
+          "$ref": "#/components/responses/E404"
+        '409':
+          "$ref": "#/components/responses/E409"
+        '500':
+          "$ref": "#/components/responses/E500"
+      tags:
+      - Billing
+      security:
+      - accessCookieAuth: []
   "/api/v1/billing/quotes":
     post:
       operationId: quoteSubscription
@@ -4502,7 +4546,11 @@ components:
       - access
       - trial_used
       - auto_renew
+      - test_payments
       properties:
+        test_payments:
+          type: boolean
+          description: Включён локальный тестовый режим оплаты без списания денег. В production false.
         access:
           "$ref": "#/components/schemas/Access"
         trial_used:
