@@ -9,6 +9,7 @@ import (
 	"net/http"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgconn"
 )
 
 type Handler struct {
@@ -54,6 +55,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" && pgErr.ConstraintName == "users_email_key" {
+			customerror.SendError(w, &customerror.AppError{HTTPStatus: http.StatusConflict, Code: "EMAIL_ALREADY_EXISTS", Message: "Пользователь с таким email уже зарегистрирован"})
+			return
+		}
 		log.Printf("users.Create error: %v", err)
 		http.Error(w, "failed to create user", http.StatusInternalServerError)
 		return

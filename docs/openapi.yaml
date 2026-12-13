@@ -3921,6 +3921,9 @@ components:
       - id
       - name
       properties:
+        description:
+          type: string
+          nullable: true
         id:
           type: string
           format: uuid

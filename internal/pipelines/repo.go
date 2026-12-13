@@ -21,7 +21,7 @@ func NewRepository(db *pgxpool.Pool) *Repository {
 func (r *Repository) Get_Option(ctx context.Context, companyID uuid.UUID) ([]PipelineOption, error) {
 	rows, err := r.db.Query(ctx,
 		`
-		select id, name from pipelines
+		select id, name, description from pipelines
 		where company_id = $1
 		and is_active = true
 		order by name
@@ -36,6 +36,7 @@ func (r *Repository) Get_Option(ctx context.Context, companyID uuid.UUID) ([]Pip
 		if err := rows.Scan(
 			&option.ID,
 			&option.Name,
+			&option.Description,
 		); err != nil {
 			return nil, err
 		}

@@ -6,6 +6,7 @@ import (
 	"context"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
@@ -75,9 +76,19 @@ func (s *Service) Update(
 	req UpdateUserRequest,
 ) (*User, error) {
 
-	if req.FirstName != nil &&
-		strings.TrimSpace(*req.FirstName) == "" {
-		return nil, ErrInvalidUserData
+	if req.FirstName != nil {
+		value := strings.TrimSpace(*req.FirstName)
+		if value == "" || utf8.RuneCountInString(value) > 100 || strings.ContainsRune(value, 0) {
+			return nil, ErrInvalidUserData
+		}
+		req.FirstName = &value
+	}
+	if req.LastName != nil {
+		value := strings.TrimSpace(*req.LastName)
+		if utf8.RuneCountInString(value) > 100 || strings.ContainsRune(value, 0) {
+			return nil, ErrInvalidUserData
+		}
+		req.LastName = &value
 	}
 
 	if req.Role != nil {
