@@ -58,6 +58,12 @@ jobs:
       WEB_IMAGE: flexcrm-web:ci
     steps:
       - uses: actions/checkout@v6
+      - uses: actions/checkout@v6
+        with:
+          repository: EgorKanatov/FlexCRM_Frontend
+          ref: main
+          path: frontend
+          persist-credentials: false
       - uses: docker/setup-buildx-action@v3
       - uses: docker/build-push-action@v6
         with:
@@ -68,7 +74,7 @@ jobs:
           cache-to: type=gha,mode=max
       - uses: docker/build-push-action@v6
         with:
-          context: .
+          context: frontend
           file: frontend/Dockerfile
           load: true
           tags: flexcrm-web:ci
@@ -90,7 +96,7 @@ jobs:
           npm install --no-save playwright@1.66.0
           npx playwright install --with-deps chromium
       - name: Check frontend and API
-        run: node scripts/ui-smoke.cjs
+        run: node frontend/scripts/deploy-smoke.cjs
       - name: Show logs
         if: failure()
         run: docker compose -f compose.yaml -f compose.monitoring.yaml logs --no-color --tail=100
@@ -131,15 +137,6 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - uses: docker/build-push-action@v6
-        with:
-          context: .
-          file: frontend/Dockerfile
-          push: true
-          tags: ${{ steps.name.outputs.image }}-web:${{ github.sha }}
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          cache-from: type=gha,scope=web
-          cache-to: type=gha,mode=max,scope=web
 
   deploy:
     name: Deploy to VPS
@@ -170,4 +167,4 @@ jobs:
           printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
           printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          printf '%s' "$REGISTRY_TOKEN" | ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "bash /opt/flexcrm/scripts/remote-deploy.sh '$COMMIT_SHA' '$IMAGE' '$REGISTRY_USER'"
+          printf '%s' "$REGISTRY_TOKEN" | ssh -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" "bash /home/student/.local/bin/flexcrm-deploy '$COMMIT_SHA' '$IMAGE' '$REGISTRY_USER'"

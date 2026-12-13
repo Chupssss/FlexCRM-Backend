@@ -62,9 +62,6 @@ services:
 
   web:
     image: ${WEB_IMAGE:-flexcrm-web:local}
-    build:
-      context: .
-      dockerfile: frontend/Dockerfile
     restart: unless-stopped
     depends_on:
       app:

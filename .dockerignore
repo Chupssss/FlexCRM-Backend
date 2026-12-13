@@ -9,6 +9,4 @@ docs
 monitoring
 scripts
 *.log
-frontend/gradle
-frontend/build
-frontend/.gradle
+frontend
