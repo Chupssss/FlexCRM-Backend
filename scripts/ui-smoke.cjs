@@ -7,6 +7,7 @@ const { chromium } = require('playwright-core')
   const browser = await chromium.launch({ channel: process.env.CHROME_CHANNEL || undefined, headless: true })
   try {
     const page = await browser.newPage()
+    await page.addInitScript(() => { Object.defineProperty(globalThis.crypto, 'randomUUID', { value: undefined }) })
     page.setDefaultTimeout(10000)
     const errors = []
     page.on('pageerror', error => { errors.push(error.message); console.error(error.message) })
