@@ -172,4 +172,23 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		mux.Handle("GET "+route.path, handler)
 		mux.Handle("GET "+route.path+"/{$}", handler)
 	}
+
+	for _, prefix := range []string{"/api/pipelines", "/api/v1/pipelines"} {
+		for _, route := range []struct {
+			method, path string
+			handler      http.HandlerFunc
+		}{
+			{"POST", "", deps.PipelinesHandler.WritePipeline},
+			{"PATCH", "/{pipeline_id}", deps.PipelinesHandler.WritePipeline},
+			{"DELETE", "/{pipeline_id}", deps.PipelinesHandler.WritePipeline},
+			{"POST", "/{pipeline_id}/stages", deps.PipelinesHandler.WriteStage},
+			{"PATCH", "/{pipeline_id}/stages/{stage_id}", deps.PipelinesHandler.WriteStage},
+			{"DELETE", "/{pipeline_id}/stages/{stage_id}", deps.PipelinesHandler.WriteStage},
+		} {
+			pattern := route.method + " " + prefix + route.path
+			handler := protected(route.handler)
+			mux.Handle(pattern, handler)
+			mux.Handle(pattern+"/{$}", handler)
+		}
+	}
 }
