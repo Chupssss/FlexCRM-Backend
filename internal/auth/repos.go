@@ -14,7 +14,11 @@ import (
 
 // Структура содержащая подключечение к бд
 type RepoConn struct {
-	conn *pgxpool.Pool
+	conn interface {
+		Begin(context.Context) (pgx.Tx, error)
+		Exec(context.Context, string, ...any) (pgconn.CommandTag, error)
+		QueryRow(context.Context, string, ...any) pgx.Row
+	}
 }
 
 // Функция сохранения подключения к бд в структуре
@@ -22,6 +26,12 @@ func SaveRepoConn(conn *pgxpool.Pool) *RepoConn {
 	return &RepoConn{
 		conn: conn,
 	}
+}
+
+func (repo *RepoConn) withTransaction(ctx context.Context, fn func(*RepoConn) error) error {
+	return pgx.BeginFunc(ctx, repo.conn, func(tx pgx.Tx) error {
+		return fn(&RepoConn{conn: tx})
+	})
 }
 
 type CreateAdminCompanyParams struct {
@@ -34,21 +44,15 @@ type CreateAdminCompanyParams struct {
 }
 
 // Функция создания пользователя и компании в БД
-func (repo *RepoConn) CreateUserCompany(ctx context.Context, user *CreateAdminCompanyParams) (uuid.UUID, uuid.UUID, error) {
-	tx, err := repo.conn.Begin(ctx) // начало транзакции
-	if err != nil {
-		log.Printf("%v", err)
-		return uuid.Nil, uuid.Nil, err
-	}
-	defer tx.Rollback(ctx)
+func (repo *RepoConn) createUserCompany(ctx context.Context, user *CreateAdminCompanyParams) (uuid.UUID, uuid.UUID, error) {
 	var company_id uuid.UUID
-	err = tx.QueryRow(ctx, "INSERT INTO companies (name, created_at, updated_at) VALUES ($1, $2, $3) RETURNING id", user.Company_name, time.Now(), time.Now()).Scan(&company_id)
+	err := repo.conn.QueryRow(ctx, "INSERT INTO companies (name, created_at, updated_at) VALUES ($1, $2, $3) RETURNING id", user.Company_name, time.Now(), time.Now()).Scan(&company_id)
 	if err != nil {
 		log.Printf("%v", err)
 		return uuid.Nil, uuid.Nil, err
 	}
 	var user_id uuid.UUID
-	err = tx.QueryRow(ctx, "INSERT INTO users (company_id, email, password_hash, first_name, last_name, role, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id", company_id, user.Email, user.PasswordHash, user.First_name, user.Last_name, user.Role, time.Now(), time.Now()).Scan(&user_id)
+	err = repo.conn.QueryRow(ctx, "INSERT INTO users (company_id, email, password_hash, first_name, last_name, role, created_at, updated_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id", company_id, user.Email, user.PasswordHash, user.First_name, user.Last_name, user.Role, time.Now(), time.Now()).Scan(&user_id)
 	if err != nil {
 		var pgerr *pgconn.PgError
 		log.Printf("%v", err)
@@ -59,12 +63,7 @@ func (repo *RepoConn) CreateUserCompany(ctx context.Context, user *CreateAdminCo
 		}
 		return uuid.Nil, uuid.Nil, err
 	}
-	if _, err = tx.Exec(ctx, "INSERT INTO billing_subscriptions(company_id) VALUES ($1)", company_id); err != nil {
-		return uuid.Nil, uuid.Nil, err
-	}
-	err = tx.Commit(ctx) // заканчиваем транзакцию
-	if err != nil {
-		log.Printf("%v", err)
+	if _, err = repo.conn.Exec(ctx, "INSERT INTO billing_subscriptions(company_id) VALUES ($1)", company_id); err != nil {
 		return uuid.Nil, uuid.Nil, err
 	}
 	return user_id, company_id, nil
@@ -73,10 +72,6 @@ func (repo *RepoConn) CreateUserCompany(ctx context.Context, user *CreateAdminCo
 // Функция создания refresh-token
 func (repo *RepoConn) CreateRefreshToken(ctx context.Context, id uuid.UUID, hash_refresh_token []byte, refresh_expires_time time.Time) error {
 	_, err := repo.conn.Exec(ctx, "INSERT INTO refresh_tokens (user_id, token_hash, expires_at, created_at) VALUES ($1, $2, $3, $4)", id, hash_refresh_token, refresh_expires_time, time.Now())
-	if err != nil {
-		log.Printf("%v", err)
-		return err
-	}
 	if err != nil {
 		log.Printf("%v", err)
 		return err
@@ -112,34 +107,24 @@ func (repo *RepoConn) GetUserByEmail(ctx context.Context, email string) (*User_d
 	return &user, nil
 }
 
-// Функция получения id_company и role пользователя по его email
-func (repo *RepoConn) GetUserByid(ctx context.Context, id uuid.UUID) (uuid.UUID, string, error) {
-	var company_id uuid.UUID
-	var role string
-	err := repo.conn.QueryRow(ctx, "SELECT company_id, role FROM users WHERE id = $1", id).Scan(&company_id, &role)
-	if err != nil {
-		log.Printf("no row where user_id are similar: %v", err)
-		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, "", ErrUserNotFound
-		}
-		return uuid.Nil, "", err
-	}
-	return company_id, role, nil
-}
-
-// Функция получения данных refresh токена по данному refresh токену
-func (repo *RepoConn) GetRefreshDataByRefreshtoken(ctx context.Context, hash_refresh_token []byte) (uuid.UUID, time.Time, error) {
-	var user_id uuid.UUID
+// Блокировки удерживаются до завершения ротации сессии.
+func (repo *RepoConn) lockRefreshSession(ctx context.Context, tokenHash []byte) (*User_data, time.Time, error) {
+	var user User_data
 	var expires_at time.Time
-	err := repo.conn.QueryRow(ctx, "SELECT user_id, expires_at FROM refresh_tokens WHERE token_hash = $1", hash_refresh_token).Scan(&user_id, &expires_at)
+	err := repo.conn.QueryRow(ctx, `
+		SELECT u.id, u.company_id, u.role, u.is_active, r.expires_at
+		FROM users u
+		JOIN refresh_tokens r ON r.user_id = u.id
+		WHERE r.token_hash = $1
+		FOR SHARE OF u FOR UPDATE OF r
+	`, tokenHash).Scan(&user.User_id, &user.Company_id, &user.Role, &user.IsActive, &expires_at)
 	if err != nil {
-		log.Printf("no row where token_hash are similar: %v", err)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return uuid.Nil, time.Time{}, ErrRefreshTokenNotFound
+			return nil, time.Time{}, ErrRefreshTokenNotFound
 		}
-		return uuid.Nil, time.Time{}, err
+		return nil, time.Time{}, err
 	}
-	return user_id, expires_at, nil
+	return &user, expires_at, nil
 }
 
 // Функция удаления Refresh token
