@@ -72,9 +72,14 @@ func TestPurchaseAndRenew(t *testing.T) {
 		r.Header.Set("Idempotency-Key", key)
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, r)
+		if w.Code != want {
+			t.Fatalf("%s %s: got %d %s, want %d", method, path, w.Code, w.Body, want)
+		}
 		var result map[string]any
-		if w.Code != want || json.Unmarshal(w.Body.Bytes(), &result) != nil {
-			t.Fatalf("%s %d %s", path, w.Code, w.Body.String())
+		if method != http.MethodHead {
+			if err := json.Unmarshal(w.Body.Bytes(), &result); err != nil {
+				t.Fatalf("%s %s: cannot decode response %q: %v", method, path, w.Body, err)
+			}
 		}
 		return result
 	}
@@ -104,6 +109,12 @@ func TestPurchaseAndRenew(t *testing.T) {
 	reduction := call("POST", "quotes", change, uuid.NewString(), 201)
 	if got := call("POST", "orders", fmt.Sprintf(`{"quote_id":"%s"}`, reduction["id"]), uuid.NewString(), 200); got["state"] != "SCHEDULED" {
 		t.Fatal(got)
+	}
+	orderPath := fmt.Sprintf("orders/%s", reduction["id"])
+	call(http.MethodHead, orderPath, "", uuid.NewString(), http.StatusOK)
+	call(http.MethodHead, orderPath, "", "", http.StatusOK)
+	if got := call(http.MethodGet, orderPath, "", "", http.StatusOK); got["state"] != "SCHEDULED" {
+		t.Fatalf("order state after HEAD: %v", got["state"])
 	}
 	call("PUT", "auto-renew", `{"auto_renew":true}`, uuid.NewString(), 200)
 	exec("UPDATE billing_periods SET starts_at=now()-interval '30 days',cycle_start=now()-interval '30 days',ends_at=now()-interval '1 hour' WHERE company_id=$1", c)
