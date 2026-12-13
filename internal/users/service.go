@@ -1,6 +1,8 @@
 package users
 
 import (
+	"FlexCRM-Backend/internal/password"
+
 	"context"
 	"strings"
 	"time"
@@ -29,7 +31,7 @@ func (s *Service) Create(
 	if companyID == uuid.Nil ||
 		strings.TrimSpace(req.FirstName) == "" ||
 		strings.TrimSpace(req.Email) == "" ||
-		strings.TrimSpace(req.Password) == "" {
+		!password.Valid(req.Password) {
 		return nil, ErrInvalidUserData
 	}
 

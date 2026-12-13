@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"FlexCRM-Backend/internal/password"
 	"FlexCRM-Backend/internal/token"
 	"context"
 	"crypto/rand"
@@ -36,7 +37,7 @@ type AuthResult struct {
 
 // Функция регистрации Админа и компании
 func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthResult, error) {
-	if len(user.Password) < 8 || len(user.Password) > 72 {
+	if !password.Valid(user.Password) {
 		log.Printf("%v", ErrInvalidPassword)
 		return nil, ErrInvalidPassword
 	}
@@ -155,7 +156,7 @@ func (serv *Service) RegisterUser(ctx context.Context, user_data *ManagerOrEmplo
 		log.Printf("%v", ErrInvalidRole)
 		return uuid.Nil, ErrInvalidRole
 	}
-	if len(user_data.Password) < 8 || len(user_data.Password) > 72 {
+	if !password.Valid(user_data.Password) {
 		log.Printf("%v", ErrInvalidPassword)
 		return uuid.Nil, ErrInvalidPassword
 	}
