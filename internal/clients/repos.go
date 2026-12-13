@@ -60,7 +60,7 @@ func (r *Repository) GetByID(ctx context.Context, companyID, id uuid.UUID) (*Cli
 	}
 	defer rollback(tx)
 	var c ClientDetail
-	err = tx.QueryRow(ctx, `SELECT `+clientFields+`,c.middle_name,c.responsible_user_id,c.description,c.created_at,c.updated_at`+clientJoins+`WHERE c.company_id=$1 AND c.id=$2`, companyID, id).Scan(&c.ID, &c.Type, &c.FirstName, &c.LastName, &c.CompanyName, &c.Email, &c.Phone, &c.ResponsibleName, &c.MiddleName, &c.ResponsibleID, &c.Description, &c.CreatedAt, &c.UpdatedAt)
+	err = tx.QueryRow(ctx, `SELECT `+clientFields+`,c.middle_name,c.responsible_user_id,c.description,c.created_at,c.updated_at,c.position,c.source`+clientJoins+`WHERE c.company_id=$1 AND c.id=$2`, companyID, id).Scan(&c.ID, &c.Type, &c.FirstName, &c.LastName, &c.CompanyName, &c.Email, &c.Phone, &c.ResponsibleName, &c.MiddleName, &c.ResponsibleID, &c.Description, &c.CreatedAt, &c.UpdatedAt, &c.Position, &c.Source)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -201,6 +201,10 @@ func (r *Repository) Save(ctx context.Context, companyID, authorID, id uuid.UUID
 		if err != nil {
 			return uuid.Nil, err
 		}
+	}
+	_, err = tx.Exec(ctx, "UPDATE clients SET position=$3,source=$4 WHERE company_id=$1 AND id=$2", companyID, id, input.Position, input.Source)
+	if err != nil {
+		return uuid.Nil, err
 	}
 	return id, tx.Commit(ctx)
 }

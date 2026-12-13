@@ -57,6 +57,11 @@ func validEmail(value *string) bool {
 }
 
 func validateClient(input *ClientInput) error {
+	input.Position = trimOptional(input.Position)
+	input.Source = trimOptional(input.Source)
+	if !validText(input.Position, 150) || !validText(input.Source, 150) {
+		return ErrInvalid
+	}
 	input.FirstName = trimOptional(input.FirstName)
 	input.LastName = trimOptional(input.LastName)
 	input.MiddleName = trimOptional(input.MiddleName)

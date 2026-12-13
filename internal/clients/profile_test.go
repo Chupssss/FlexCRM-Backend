@@ -189,7 +189,7 @@ func TestProfilePostgres(t *testing.T) {
 			if err := json.Unmarshal(res.Body.Bytes(), &fields); err != nil {
 				t.Fatal(err)
 			}
-			expected := []string{"id", "client_type", "first_name", "last_name", "company_name", "phone", "email", "responsible_user_name", "description", "last_comment", "tags", "contacts"}
+			expected := []string{"id", "client_type", "first_name", "last_name", "company_name", "phone", "email", "responsible_user_name", "description", "last_comment", "tags", "contacts", "position", "source", "middle_name", "responsible_user_id"}
 			if len(fields) != len(expected) {
 				t.Fatalf("extra/missing profile fields: %v", fields)
 			}
