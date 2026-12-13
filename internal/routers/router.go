@@ -13,6 +13,7 @@ import (
 	"FlexCRM-Backend/internal/health"
 	"FlexCRM-Backend/internal/middleware"
 	"FlexCRM-Backend/internal/pipelines"
+	"FlexCRM-Backend/internal/tasks"
 	"FlexCRM-Backend/internal/token"
 	"FlexCRM-Backend/internal/users"
 )
@@ -33,6 +34,12 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	authRequired := middleware.Auth(deps.Tokenmanager)
 	protected := authRequired
 	if deps.Pool != nil {
+		taskHandler := tasks.NewHandler(deps.Pool)
+		for _, pattern := range []string{"GET /api/tasks", "GET /api/tasks/{id}", "POST /api/tasks", "PATCH /api/tasks/{id}", "DELETE /api/tasks/{id}"} {
+			handler := authRequired(middleware.Subscription(deps.Pool, taskHandler))
+			mux.Handle(pattern, handler)
+			mux.Handle(pattern+"/{$}", handler)
+		}
 		billing.NewHandler(deps.Pool).Register(mux, deps.Tokenmanager)
 		protected = func(next http.Handler) http.Handler {
 			return authRequired(middleware.Subscription(deps.Pool, next))
@@ -40,6 +47,10 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	}
 
 	// Health
+	for _, pattern := range []string{"GET /api/me", "PATCH /api/me"} {
+		mux.Handle(pattern, authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+		mux.Handle(pattern+"/{$}", authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+	}
 	mux.HandleFunc("GET /api/health", deps.HealthHandler.HealthCheck)
 	mux.HandleFunc("GET /api/ready", deps.HealthHandler.Ready)
 	mux.HandleFunc("GET /api/health/{$}", deps.HealthHandler.HealthCheck)
