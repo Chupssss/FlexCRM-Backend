@@ -82,6 +82,15 @@ jobs:
         run: docker compose -f compose.yaml -f compose.monitoring.yaml up -d --no-build --wait --wait-timeout 180
       - name: Check running services
         run: bash scripts/smoke.sh
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+      - name: Install browser
+        run: |
+          npm install --no-save playwright@1.66.0
+          npx playwright install --with-deps chromium
+      - name: Check frontend and API
+        run: node scripts/ui-smoke.cjs
       - name: Show logs
         if: failure()
         run: docker compose -f compose.yaml -f compose.monitoring.yaml logs --no-color --tail=100

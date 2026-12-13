@@ -1,7 +1,7 @@
 set -euo pipefail
 
 curl --fail --silent --show-error --connect-timeout 5 --max-time 10 --retry 20 --retry-delay 2 --retry-all-errors "http://127.0.0.1:${APP_PORT:-8080}/api/ready"
-curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "http://127.0.0.1:${WEB_PORT:-8082}/" | grep -q '<title>FlexCRM'
+curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "http://127.0.0.1:${WEB_PORT:-8082}/" | grep '<title>FlexCRM' > /dev/null
 curl --fail --silent --show-error --connect-timeout 5 --max-time 10 "http://127.0.0.1:${WEB_PORT:-8082}/api/ready"
 curl --fail --silent --show-error --connect-timeout 5 --max-time 10 --retry 20 --retry-delay 2 --retry-all-errors http://127.0.0.1:3000/api/health
 
