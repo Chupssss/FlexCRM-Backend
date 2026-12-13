@@ -1,8 +1,9 @@
 package config
 
 import (
-	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"os"
 )
 
@@ -40,14 +41,14 @@ func Load() *Config {
 		log.Fatal("DB_PASSWORD is required")
 	}
 
-	cfg.DatabaseURL = fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		cfg.DBUser,
-		cfg.DBPassword,
-		cfg.DBHost,
-		cfg.DBPort,
-		cfg.DBName,
-	)
+	databaseURL := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(cfg.DBUser, cfg.DBPassword),
+		Host:     net.JoinHostPort(cfg.DBHost, cfg.DBPort),
+		Path:     cfg.DBName,
+		RawQuery: "sslmode=disable",
+	}
+	cfg.DatabaseURL = databaseURL.String()
 
 	return cfg
 }

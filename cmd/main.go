@@ -4,6 +4,9 @@ import (
 	"context"
 	"log"
 	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	database "FlexCRM-Backend/db"
@@ -23,6 +26,8 @@ import (
 )
 
 func main() {
+	appCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	// Загрузка переменных окружения
 	if err := godotenv.Load(); err != nil {
 		log.Println("config: error loading .env file, use base variables")
@@ -96,7 +101,7 @@ func main() {
 	dealsHandler := deals.NewHandler(dealsService)
 
 	// Регистрация маршрутов
-	go billing.Run(context.Background(), dbConnect)
+	go billing.Run(appCtx, dbConnect)
 	routers.SetupRouter(mux, routers.Dependencies{
 		Pool:             dbConnect,
 		GeneralHandler:   generalHandler,
@@ -110,10 +115,22 @@ func main() {
 	})
 
 	log.Println("server starting on ", cfg.BaseURL)
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-appCtx.Done()
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := server.Shutdown(ctx); err != nil {
+			log.Println("server shutdown: ", err)
+			server.Close()
+		}
+	}()
 
 	// Запуск сервера
 	if err := server.ListenAndServe(); err != nil &&
 		err != http.ErrServerClosed {
 		log.Fatal("server error: ", err)
 	}
+	<-shutdownDone
 }
