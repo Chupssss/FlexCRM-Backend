@@ -1,4 +1,5 @@
 set -euo pipefail
+umask 077
 
 cd "$(dirname "$0")/.."
 test -f .env
@@ -16,6 +17,7 @@ mv "$backup.tmp" "$backup"
 
 "${compose[@]}" run --rm migrate
 "${compose[@]}" up -d --no-build --no-deps --wait --wait-timeout 120 app prometheus grafana
-bash scripts/smoke.sh
+app_address=$("${compose[@]}" port app 8080)
+APP_PORT="${app_address##*:}" bash scripts/smoke.sh
 printf '%s\n' "$IMAGE" > .deployed-image
 echo "Deployed $IMAGE"
