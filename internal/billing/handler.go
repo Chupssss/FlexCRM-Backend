@@ -91,7 +91,7 @@ func (h *Handler) handle(r *http.Request, path string) (int, []byte, error) {
 	if path != "access" && role != "ADMIN" {
 		return 0, nil, failure(403, "SUBSCRIPTION_ADMIN_REQUIRED", "Обратитесь к администратору компании")
 	}
-	if r.Method != "GET" {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		return h.mutate(r, path, company)
 	}
 	var result any
