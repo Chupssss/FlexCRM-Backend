@@ -4,3 +4,8 @@
 
 .idea/
 .vscode/
+
+backups/
+.deployed-image
+*.exe
+.DS_Store
