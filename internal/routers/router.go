@@ -19,6 +19,7 @@ import (
 )
 
 type Dependencies struct {
+	BillingHandler   *billing.Handler
 	Pool             *pgxpool.Pool
 	GeneralHandler   *general.Handler
 	DealsHandler     *deals.Handler
@@ -40,7 +41,11 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 			mux.Handle(pattern, handler)
 			mux.Handle(pattern+"/{$}", handler)
 		}
-		billing.NewHandler(deps.Pool).Register(mux, deps.Tokenmanager)
+		billingHandler := deps.BillingHandler
+		if billingHandler == nil {
+			billingHandler = billing.NewHandler(billing.NewService(billing.NewRepository(deps.Pool)))
+		}
+		billingHandler.Register(mux, deps.Tokenmanager)
 		protected = func(next http.Handler) http.Handler {
 			return authRequired(middleware.Subscription(deps.Pool, next))
 		}

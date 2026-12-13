@@ -112,8 +112,10 @@ func main() {
 	dealsHandler := deals.NewHandler(dealsService)
 
 	// Регистрация маршрутов
-	go billing.Run(appCtx, dbConnect)
+	billingService := billing.NewService(billing.NewRepository(dbConnect))
+	go billingService.Run(appCtx)
 	routers.SetupRouter(mux, routers.Dependencies{
+		BillingHandler:   billing.NewHandler(billingService),
 		Pool:             dbConnect,
 		GeneralHandler:   generalHandler,
 		DealsHandler:     dealsHandler,

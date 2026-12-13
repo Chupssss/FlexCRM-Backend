@@ -4,74 +4,7 @@ import (
 	"math"
 	"math/big"
 	"time"
-
-	"github.com/google/uuid"
 )
-
-type QuoteRequest struct {
-	Kind   string `json:"kind"`
-	Target struct {
-		PlanID   uuid.UUID `json:"plan_id"`
-		Cycle    string    `json:"cycle"`
-		Packages struct {
-			Users     *int64 `json:"extra_users"`
-			Clients   *int64 `json:"client_packs"`
-			Pipelines *int64 `json:"extra_pipelines"`
-		} `json:"packages"`
-		Deactivate []uuid.UUID `json:"deactivate_user_ids"`
-	} `json:"target"`
-}
-
-type packages struct {
-	Users     int64 `json:"extra_users"`
-	Clients   int64 `json:"client_packs"`
-	Pipelines int64 `json:"extra_pipelines"`
-}
-
-type target struct {
-	PlanID     uuid.UUID   `json:"plan_id"`
-	Cycle      string      `json:"cycle"`
-	Packages   packages    `json:"packages"`
-	Deactivate []uuid.UUID `json:"deactivate_user_ids,omitempty"`
-}
-
-type tariff struct {
-	ID          uuid.UUID `json:"id"`
-	Code        string    `json:"code"`
-	Users       int64     `json:"users_limit"`
-	Clients     int64     `json:"clients_limit"`
-	Pipelines   int64     `json:"pipelines_limit"`
-	Monthly     int64     `json:"monthly"`
-	UserFee     int64     `json:"extra_user"`
-	ClientFee   int64     `json:"extra_1000_clients"`
-	PipelineFee int64     `json:"extra_pipeline"`
-}
-
-type calculatedQuote struct {
-	ID            uuid.UUID `json:"id"`
-	ConfirmBefore time.Time `json:"confirm_before"`
-	Effective     time.Time `json:"effective_at"`
-	Ends          time.Time `json:"ends_at"`
-	Target        target    `json:"target"`
-	Due           int64     `json:"due_now"`
-	Recurring     int64     `json:"recurring"`
-	Credit        int64     `json:"unused_credit"`
-	Remainder     int64     `json:"target_remainder"`
-	Recommended   *target   `json:"recommended_target,omitempty"`
-	Cost          int64     `json:"recommended_cost,omitempty"`
-}
-
-type calculation struct {
-	Quote      calculatedQuote `json:"quote"`
-	Plan       tariff          `json:"plan"`
-	Status     string          `json:"status"`
-	Scheduled  bool            `json:"scheduled"`
-	CycleStart time.Time       `json:"cycle_start"`
-}
-
-func invalidQuote() error {
-	return failure(400, "VALIDATION_ERROR", "Проверьте тариф, период и количество пакетов")
-}
 
 func (p tariff) price(t target) (int64, error) {
 	x := t.Packages
@@ -93,8 +26,6 @@ func (p tariff) price(t target) (int64, error) {
 	}
 	return total.Int64(), nil
 }
-
-type capacity struct{ users, clients, pipelines int64 }
 
 func (p tariff) limits(x packages) capacity {
 	return capacity{p.Users + x.Users, p.Clients + 1000*x.Clients, p.Pipelines + x.Pipelines}
@@ -134,4 +65,8 @@ func cycleEnd(start time.Time, cycle string) time.Time {
 	next := start.AddDate(0, months, 1-start.Day())
 	days := next.AddDate(0, 1, -1).Day()
 	return next.AddDate(0, 0, min(days, start.Day())-1)
+}
+
+func usage(base, additional, used int64) resourceUsage {
+	return resourceUsage{base, additional, base + additional, used, max(0, base+additional-used), max(0, used-base-additional)}
 }

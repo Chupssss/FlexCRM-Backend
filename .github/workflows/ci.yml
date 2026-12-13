@@ -144,7 +144,7 @@ jobs:
   deploy:
     name: Deploy to VPS
     needs: image
-    if: vars.DEPLOY_ENABLED == 'true' && (github.ref == 'refs/heads/develop' || github.event_name == 'workflow_dispatch')
+    if: vars.DEPLOY_ENABLED == 'true' && github.ref == 'refs/heads/develop'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

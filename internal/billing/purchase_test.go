@@ -64,7 +64,7 @@ func TestPurchaseAndRenew(t *testing.T) {
 		t.Fatal(err)
 	}
 	mux := http.NewServeMux()
-	NewHandler(pool).Register(mux, tm)
+	NewHandler(NewService(NewRepository(pool))).Register(mux, tm)
 	call := func(method, path, body, key string, want int) map[string]any {
 		t.Helper()
 		r := httptest.NewRequest(method, "/api/v1/billing/"+path, strings.NewReader(body))
@@ -118,7 +118,7 @@ func TestPurchaseAndRenew(t *testing.T) {
 	}
 	call("PUT", "auto-renew", `{"auto_renew":true}`, uuid.NewString(), 200)
 	exec("UPDATE billing_periods SET starts_at=now()-interval '30 days',cycle_start=now()-interval '30 days',ends_at=now()-interval '1 hour' WHERE company_id=$1", c)
-	if err := processDue(ctx, pool); err != nil {
+	if err := NewService(NewRepository(pool)).ProcessDue(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if got := call("GET", "access", "", "", 200); got["status"] != "ACTIVE" {
@@ -137,7 +137,7 @@ func TestPurchaseAndRenew(t *testing.T) {
 	abandoned := uuid.New()
 	exec("INSERT INTO companies(id,name,created_at,updated_at) VALUES($1,'lost',now()-interval '366 days',now())", abandoned)
 	exec("INSERT INTO billing_subscriptions(company_id) VALUES($1)", abandoned)
-	if err := processDue(ctx, pool); err != nil {
+	if err := NewService(NewRepository(pool)).ProcessDue(ctx); err != nil {
 		t.Fatal(err)
 	}
 	if err := pool.QueryRow(ctx, "SELECT count(*)=1 AND bool_and(id=$1) FROM companies", c).Scan(&ok); err != nil || !ok {
