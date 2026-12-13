@@ -8,7 +8,8 @@ import (
 )
 
 type Config struct {
-	BaseURL string
+	BaseURL     string
+	MetricsAddr string
 
 	DBHost     string
 	DBPort     string
@@ -23,7 +24,8 @@ type Config struct {
 
 func Load() *Config {
 	cfg := &Config{
-		BaseURL: getEnv("BASE_URL", ":8080"),
+		BaseURL:     getEnv("BASE_URL", ":8080"),
+		MetricsAddr: getEnv("METRICS_ADDR", "127.0.0.1:9091"),
 
 		DBHost:     getEnv("DB_HOST", "localhost"),
 		DBPort:     getEnv("DB_PORT", "5432"),

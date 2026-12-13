@@ -17,6 +17,7 @@ import (
 	"FlexCRM-Backend/internal/deals"
 	"FlexCRM-Backend/internal/general"
 	"FlexCRM-Backend/internal/health"
+	"FlexCRM-Backend/internal/metrics"
 	"FlexCRM-Backend/internal/pipelines"
 	"FlexCRM-Backend/internal/routers"
 	"FlexCRM-Backend/internal/token"
@@ -37,10 +38,20 @@ func main() {
 
 	// HTTP сервер
 	mux := http.NewServeMux()
+	handler, metricsHandler := metrics.New(mux)
+	metricsMux := http.NewServeMux()
+	metricsMux.Handle("GET /metrics", metricsHandler)
+	metricsServer := &http.Server{
+		Addr:              cfg.MetricsAddr,
+		Handler:           metricsMux,
+		ReadHeaderTimeout: 5 * time.Second,
+		WriteTimeout:      10 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
 
 	server := &http.Server{
 		Addr:              cfg.BaseURL,
-		Handler:           mux,
+		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       10 * time.Second,
 		WriteTimeout:      10 * time.Second,
@@ -124,6 +135,16 @@ func main() {
 		if err := server.Shutdown(ctx); err != nil {
 			log.Println("server shutdown: ", err)
 			server.Close()
+		}
+		if err := metricsServer.Shutdown(ctx); err != nil {
+			log.Println("metrics shutdown: ", err)
+			metricsServer.Close()
+		}
+	}()
+	go func() {
+		if err := metricsServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Println("metrics server: ", err)
+			stop()
 		}
 	}()
 
