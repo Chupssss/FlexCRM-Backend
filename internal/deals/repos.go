@@ -112,8 +112,9 @@ func (r *PostgresRepository) Create(
 		FROM pipeline_stages AS s
 		JOIN pipelines AS p ON p.id = s.pipeline_id
 		JOIN clients AS c ON c.id = $8 AND c.company_id = p.company_id
-		JOIN users AS u ON u.id = $9 AND u.company_id = p.company_id
+		JOIN users AS u ON u.id = $9 AND u.company_id = p.company_id AND u.is_active
 		WHERE s.id = $10 AND p.id = $11 AND p.company_id = $1
+		FOR SHARE OF u
 		RETURNING id, title, description, amount, currency, expected_close_at,
 		          client_id, responsible_user_id, pipeline_id, stage_id, created_at
 	`,
@@ -148,7 +149,11 @@ func (r *PostgresRepository) Update(ctx context.Context, companyID, id uuid.UUID
 		    updated_at = clock_timestamp()
 		WHERE d.company_id = $1 AND d.id = $2
 		  AND (NOT $13 OR EXISTS (SELECT 1 FROM clients WHERE company_id = d.company_id AND id = $14))
-		  AND (NOT $15 OR $16::uuid IS NULL OR EXISTS (SELECT 1 FROM users WHERE company_id = d.company_id AND id = $16))
+		  AND (NOT $15 OR $16::uuid IS NULL OR EXISTS (
+		      SELECT 1 FROM users AS u
+		      WHERE u.company_id = d.company_id AND u.id = $16 AND u.is_active
+		      FOR SHARE OF u
+		  ))
 	`,
 		input.Title.Set, input.Title.Value, input.Description.Set, input.Description.Value,
 		input.Amount.Set, input.Amount.Value, input.Currency.Set, input.Currency.Value,
