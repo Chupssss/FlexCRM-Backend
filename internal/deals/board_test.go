@@ -169,6 +169,7 @@ func TestDealsPostgres(t *testing.T) {
 		t.Fatalf("company deal: %+v", companyDeal)
 	}
 
+	var inactiveUser uuid.UUID
 	{
 		get("/api/pipelines/", cookie, http.StatusOK)
 		stagesPath := "/api/pipelines/" + pipeline.String() + "/stages/"
@@ -189,6 +190,9 @@ func TestDealsPostgres(t *testing.T) {
 		if err := json.Unmarshal(employee.Body.Bytes(), &created); err != nil || created.ID == uuid.Nil {
 			t.Fatalf("created user: %s (%v)", employee.Body, err)
 		}
+		inactiveUser = created.ID
+		request(http.MethodPatch, "/api/deals/"+companyDeal.ID.String(),
+			fmt.Sprintf(`{"responsible_user_id":%q}`, inactiveUser), cookie, http.StatusOK)
 		employeePath := "/api/users/" + created.ID.String()
 		request(http.MethodPatch, employeePath, `{"firstName":"Samuel","isActive":false}`, cookie, http.StatusOK)
 		get(employeePath, cookie, http.StatusOK)
@@ -211,14 +215,15 @@ func TestDealsPostgres(t *testing.T) {
 	}
 
 	{
-		payload := func(selectedPipeline uuid.UUID) string {
+		payload := func(selectedPipeline, responsibleUser uuid.UUID) string {
 			return fmt.Sprintf(`{"title":"New deal","pipeline_id":%q,"stage_id":%q,"client_id":%q,"responsible_user_id":%q,"amount":0,"currency":"RUB"}`,
-				selectedPipeline, firstStage, person, user)
+				selectedPipeline, firstStage, person, responsibleUser)
 		}
-		request(http.MethodPost, "/api/deals/", payload(pipeline), "", http.StatusUnauthorized)
+		request(http.MethodPost, "/api/deals/", payload(pipeline, user), "", http.StatusUnauthorized)
 		request(http.MethodPost, "/api/deals/", `{"title":"Missing fields"}`, cookie, http.StatusBadRequest)
-		request(http.MethodPost, "/api/deals/", payload(emptyPipeline), cookie, http.StatusNotFound)
-		res := request(http.MethodPost, "/api/deals/", payload(pipeline), cookie, http.StatusCreated)
+		request(http.MethodPost, "/api/deals/", payload(emptyPipeline, user), cookie, http.StatusNotFound)
+		request(http.MethodPost, "/api/deals/", payload(pipeline, inactiveUser), cookie, http.StatusNotFound)
+		res := request(http.MethodPost, "/api/deals/", payload(pipeline, user), cookie, http.StatusCreated)
 		var created deals.CreateDealResponse
 		if err := json.Unmarshal(res.Body.Bytes(), &created); err != nil {
 			t.Fatal(err)
@@ -255,6 +260,12 @@ func TestDealsPostgres(t *testing.T) {
 	}
 	patch(dealPath, `{"title":"Should not be saved","client_id":"`+foreignClient.String()+`"}`, http.StatusNotFound)
 	patch(dealPath, `{"responsible_user_id":"`+foreignUser.String()+`"}`, http.StatusNotFound)
+	patch(dealPath, fmt.Sprintf(`{"title":"Should not be saved","responsible_user_id":%q}`, inactiveUser), http.StatusNotFound)
+
+	historical := decodeDeal(patch("/api/deals/"+companyDeal.ID.String(), `{"description":"Follow up"}`, http.StatusOK))
+	if historical.ResponsibleUserID == nil || *historical.ResponsibleUserID != inactiveUser {
+		t.Fatalf("historical deal: %+v", historical)
+	}
 
 	otherCookie, err := manager.CreateToken(foreignUser, foreignCompany, "ADMIN", time.Now().Add(time.Hour))
 	if err != nil {
@@ -323,6 +334,11 @@ func TestDealsPostgres(t *testing.T) {
 	if afterMove.DealCount != 2 || afterMove.Stages[0].DealCount != 1 || afterMove.Stages[1].DealCount != 1 ||
 		afterMove.Stages[1].Deals[0].ID != personDeal.ID {
 		t.Fatalf("board after move and blocked delete: %+v", afterMove)
+	}
+	historicalOnBoard := afterMove.Stages[0].Deals[0]
+	if historicalOnBoard.ID != companyDeal.ID || historicalOnBoard.ResponsibleUserName == nil ||
+		*historicalOnBoard.ResponsibleUserName != "Samuel" {
+		t.Fatalf("historical deal on board: %+v", historicalOnBoard)
 	}
 	exec(`DELETE FROM tasks WHERE id=$1`, taskID)
 	deleted := request(http.MethodDelete, dealPath, "", cookie, http.StatusNoContent)
