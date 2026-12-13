@@ -44,10 +44,18 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	mux.HandleFunc("GET /api/health/{$}", deps.HealthHandler.HealthCheck)
 
 	// Auth
-	mux.HandleFunc("POST /api/register", deps.AuthHandler.Register)
-	mux.HandleFunc("POST /api/login", deps.AuthHandler.Login)
-	mux.HandleFunc("POST /api/logout", deps.AuthHandler.LogOut)
-	mux.HandleFunc("POST /api/refresh", deps.AuthHandler.Refresh)
+	for _, route := range []struct {
+		path    string
+		handler http.HandlerFunc
+	}{
+		{"/api/register", deps.AuthHandler.Register},
+		{"/api/login", deps.AuthHandler.Login},
+		{"/api/logout", deps.AuthHandler.LogOut},
+		{"/api/refresh", deps.AuthHandler.Refresh},
+	} {
+		mux.HandleFunc("POST "+route.path, route.handler)
+		mux.HandleFunc("POST "+route.path+"/{$}", route.handler)
+	}
 
 	mux.Handle(
 		"POST /api/register/user",
