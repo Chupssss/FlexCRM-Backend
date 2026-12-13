@@ -1696,6 +1696,36 @@ paths:
           description: Не удалось обновить сотрудника
 
   /api/pipelines/:
+    post:
+      tags: [Pipelines]
+      summary: Создать воронку
+      operationId: createPipeline
+      description: Только ADMIN своей компании при доступе к CRM. Создаёт активную воронку без стадий в пределах лимита тарифа.
+      security:
+      - accessCookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreatePipelineRequest'
+      responses:
+        '201':
+          description: Данные после сохранения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/PipelineForbidden'
+        '409':
+          $ref: '#/components/responses/PipelineLimit'
+        '500':
+          $ref: '#/components/responses/E500'
     get:
       tags:
       - Pipelines
@@ -1744,7 +1774,96 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить список воронок
+  /api/pipelines/{pipeline_id}/:
+    patch:
+      tags: [Pipelines]
+      summary: Изменить воронку
+      operationId: updatePipeline
+      description: Только ADMIN своей компании при доступе к CRM. Передайте хотя бы одно поле со значением, отличным от null. Для удаления описания передайте пустую строку. Пропущенные поля и null сохраняют прежние значения.
+      security:
+      - accessCookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/PipelineID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdatePipelineRequest'
+      responses:
+        '200':
+          description: Данные после сохранения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pipeline'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/PipelineForbidden'
+        '404':
+          $ref: '#/components/responses/PipelineResourceNotFound'
+        '500':
+          $ref: '#/components/responses/E500'
+    delete:
+      tags: [Pipelines]
+      summary: Удалить воронку
+      operationId: deletePipeline
+      description: Только ADMIN своей компании при доступе к CRM. При наличии сделок возвращает 409. Все стадии удаляются вместе с воронкой.
+      security:
+      - accessCookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/PipelineID'
+      responses:
+        '204':
+          description: Удалено без тела ответа
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/PipelineForbidden'
+        '404':
+          $ref: '#/components/responses/PipelineResourceNotFound'
+        '409':
+          $ref: '#/components/responses/PipelineLinkedDeals'
+        '500':
+          $ref: '#/components/responses/E500'
   /api/pipelines/{pipeline_id}/stages/:
+    post:
+      tags: [Pipelines]
+      summary: Создать стадию
+      operationId: createStage
+      description: Только ADMIN своей компании при доступе к CRM. Без position стадия добавляется в конец. Допустимы позиции от 0 до числа стадий включительно. Тип по умолчанию OPEN.
+      security:
+      - accessCookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/PipelineID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateStageRequest'
+      responses:
+        '201':
+          description: Данные после сохранения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageOption'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/PipelineForbidden'
+        '404':
+          $ref: '#/components/responses/PipelineResourceNotFound'
+        '500':
+          $ref: '#/components/responses/E500'
     get:
       tags:
       - Pipelines
@@ -1831,6 +1950,65 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить стадии воронки
+  /api/pipelines/{pipeline_id}/stages/{stage_id}/:
+    patch:
+      tags: [Pipelines]
+      summary: Изменить стадию
+      operationId: updateStage
+      description: Только ADMIN своей компании при доступе к CRM. Передайте хотя бы одно поле со значением, отличным от null. Позиции от 0 до числа стадий минус один. При переносе соседние стадии сдвигаются.
+      security:
+      - accessCookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/PipelineID'
+      - $ref: '#/components/parameters/StageID'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateStageRequest'
+      responses:
+        '200':
+          description: Данные после сохранения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StageOption'
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/PipelineForbidden'
+        '404':
+          $ref: '#/components/responses/PipelineResourceNotFound'
+        '500':
+          $ref: '#/components/responses/E500'
+    delete:
+      tags: [Pipelines]
+      summary: Удалить стадию
+      operationId: deleteStage
+      description: Только ADMIN своей компании при доступе к CRM. При наличии сделок возвращает 409. Оставшиеся стадии перенумеровываются с нуля.
+      security:
+      - accessCookieAuth: []
+      parameters:
+      - $ref: '#/components/parameters/PipelineID'
+      - $ref: '#/components/parameters/StageID'
+      responses:
+        '204':
+          description: Удалено без тела ответа
+        '400':
+          $ref: '#/components/responses/E400'
+        '401':
+          $ref: '#/components/responses/E401'
+        '403':
+          $ref: '#/components/responses/PipelineForbidden'
+        '404':
+          $ref: '#/components/responses/PipelineResourceNotFound'
+        '409':
+          $ref: '#/components/responses/PipelineLinkedDeals'
+        '500':
+          $ref: '#/components/responses/E500'
   /api/deals/:
     get:
       tags:
@@ -2529,6 +2707,16 @@ components:
       name: refresh-token
       description: JWT refresh-токен в HttpOnly cookie
   parameters:
+    PipelineID:
+      name: pipeline_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    StageID:
+      name: stage_id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     DealID:
       name: id
       in: path
@@ -2538,6 +2726,30 @@ components:
         type: string
         format: uuid
   responses:
+    PipelineForbidden:
+      description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PipelineResourceNotFound:
+      description: PIPELINE_NOT_FOUND или STAGE_NOT_FOUND, включая объекты другой компании
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PipelineLinkedDeals:
+      description: LINKED_DEALS — сначала перенесите или удалите связанные сделки
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    PipelineLimit:
+      description: PIPELINE_LIMIT_EXCEEDED — достигнут лимит воронок тарифа
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
     UpdatedDeal:
       description: Актуальные данные сделки
       content:
@@ -3163,6 +3375,75 @@ components:
           description: Фамилия сотрудника
           example: Ахметов
           nullable: true
+    CreatePipelineRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: После обрезки пробелов название не должно быть пустым.
+          example: Продажи
+        description:
+          type: string
+          nullable: true
+    UpdatePipelineRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: После обрезки пробелов название не должно быть пустым.
+          example: Продажи
+        description:
+          type: string
+          nullable: true
+    CreateStageRequest:
+      type: object
+      additionalProperties: false
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: После обрезки пробелов название не должно быть пустым.
+          example: Переговоры
+        position:
+          type: integer
+          minimum: 0
+        stage_type:
+          type: string
+          enum: [OPEN, WON, LOST]
+    UpdateStageRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 150
+          description: После обрезки пробелов название не должно быть пустым.
+          example: Переговоры
+        position:
+          type: integer
+          minimum: 0
+        stage_type:
+          type: string
+          enum: [OPEN, WON, LOST]
+    Pipeline:
+      type: object
+      required: [id, name, description]
+      properties:
+        id: {type: string, format: uuid}
+        name: {type: string, maxLength: 150}
+        description: {type: string, nullable: true}
     PipelineOption:
       type: object
       additionalProperties: false

@@ -52,7 +52,7 @@ func (r *Repository) Get_Stages(ctx context.Context, companyID uuid.UUID, id uui
 	LEFT JOIN pipeline_stages ps ON ps.pipeline_id = p.id
 	WHERE p.id = $1
 	AND p.company_id = $2
-	ORDER BY ps.position ASC;
+	ORDER BY ps.position ASC, ps.id;
 	`, id, companyID)
 	if err != nil {
 		return nil, err
