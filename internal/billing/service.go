@@ -8,11 +8,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"log"
-	"math"
-	"math/big"
-	"net"
-	"os"
 	"slices"
 	"strconv"
 	"time"
@@ -22,7 +17,6 @@ import (
 
 // Service implements access rules, pricing and subscription transitions.
 // The repository is scoped to a transaction for every mutation.
-
 type Service struct{ repo *Repository }
 
 func NewService(repo *Repository) *Service { return &Service{repo: repo} }
@@ -269,6 +263,7 @@ func (svc *Service) renew(ctx context.Context, company uuid.UUID) error {
 	_, err = svc.confirm(ctx, company, q.ID)
 	return err
 }
+
 func decode(body []byte, target any) bool {
 	d := json.NewDecoder(bytes.NewReader(body))
 	d.DisallowUnknownFields()
@@ -312,6 +307,7 @@ func decodeCommand(cmd *command) error {
 	}
 	return nil
 }
+
 func (e *apiError) Error() string { return e.Code }
 
 func failure(status int, code, message string) error {
@@ -320,61 +316,6 @@ func failure(status int, code, message string) error {
 
 var invalidRequest = failure(400, "VALIDATION_ERROR", "Проверьте параметры запроса")
 
-// Не доверяем Host из HTTP-запроса. Проверяем адрес привязки сервера.
-func testPayments(_ context.Context) bool {
-	host, _, err := net.SplitHostPort(os.Getenv("BASE_URL"))
-	return err == nil && net.ParseIP(host).IsLoopback() && os.Getenv("APP_ENV") == "local" && os.Getenv("BILLING_TEST_PAYMENTS") == "true"
-}
-
-func (s *Service) Run(ctx context.Context) {
-	ticker := time.NewTicker(time.Minute)
-	defer ticker.Stop()
-	for {
-		if err := s.ProcessDue(ctx); err != nil && ctx.Err() == nil {
-			log.Printf("billing maintenance: %v", err)
-		}
-		select {
-		case <-ctx.Done():
-			return
-		case <-ticker.C:
-		}
-	}
-}
-
-func (s *Service) ProcessDue(ctx context.Context) error {
-	cleanup := os.Getenv("BILLING_RETENTION_ENABLED") == "true"
-	ids, err := s.repo.dueCompanies(ctx, testPayments(ctx), cleanup)
-	if err != nil {
-		return err
-	}
-	for _, company := range ids {
-		err = s.repo.transaction(ctx, func(repo *Repository) error {
-			auto, err := repo.tryLockSubscription(ctx, company)
-			if isMissing(err) {
-				return nil
-			}
-			if err != nil {
-				return err
-			}
-			if err = repo.deactivateDue(ctx, company); err != nil {
-				return err
-			}
-			if auto && testPayments(ctx) {
-				if err = NewService(repo).renew(ctx, company); err != nil {
-					return err
-				}
-			}
-			if cleanup {
-				return repo.purgeExpired(ctx, company)
-			}
-			return nil
-		})
-		if err != nil {
-			log.Printf("billing maintenance %s: %v", company, err)
-		}
-	}
-	return nil
-}
 func (s *Service) checkSeats(ctx context.Context, company uuid.UUID, t target, limit int64) error {
 	active, selected, err := s.repo.seatCounts(ctx, company, t.Deactivate)
 	if err != nil {
@@ -532,72 +473,9 @@ func (s *Service) finishOrder(ctx context.Context, company, id uuid.UUID) (any, 
 	}
 	return s.order(ctx, company, id)
 }
+
 func invalidQuote() error {
 	return failure(400, "VALIDATION_ERROR", "Проверьте тариф, период и количество пакетов")
-}
-
-func (p tariff) price(t target) (int64, error) {
-	x := t.Packages
-	if x.Users < 0 || x.Clients < 0 || x.Pipelines < 0 ||
-		x.Users > math.MaxInt32-p.Users || x.Clients > (math.MaxInt32-p.Clients)/1000 || x.Pipelines > math.MaxInt32-p.Pipelines {
-		return 0, invalidQuote()
-	}
-	total := big.NewInt(p.Monthly)
-	for _, item := range [][2]int64{{p.UserFee, x.Users}, {p.ClientFee, x.Clients}, {p.PipelineFee, x.Pipelines}} {
-		total.Add(total, new(big.Int).Mul(big.NewInt(item[0]), big.NewInt(item[1])))
-	}
-	if t.Cycle == "YEARLY" {
-		total.Mul(total, big.NewInt(10))
-	} else if t.Cycle != "MONTHLY" {
-		return 0, invalidQuote()
-	}
-	if !total.IsInt64() || total.Sign() <= 0 {
-		return 0, invalidQuote()
-	}
-	return total.Int64(), nil
-}
-
-func (p tariff) limits(x packages) capacity {
-	return capacity{p.Users + x.Users, p.Clients + 1000*x.Clients, p.Pipelines + x.Pipelines}
-}
-
-func (c capacity) covers(old capacity) bool {
-	return c.users >= old.users && c.clients >= old.clients && c.pipelines >= old.pipelines
-}
-
-func (q *calculatedQuote) recommend(catalog []tariff, need capacity) {
-	best := q.Recurring
-	for _, p := range catalog {
-		candidate := target{PlanID: p.ID, Cycle: q.Target.Cycle, Packages: packages{
-			Users: max(0, need.users-p.Users), Clients: max(0, (need.clients-p.Clients+999)/1000), Pipelines: max(0, need.pipelines-p.Pipelines),
-		}, Deactivate: q.Target.Deactivate}
-		if value, err := p.price(candidate); err == nil && value < best {
-			q.Recommended = &candidate
-			best = value
-			q.Cost = value
-		}
-	}
-}
-
-// Округляем разницу один раз до копейки, без промежуточного float64.
-func prorate(amount int64, remaining, period time.Duration) int64 {
-	n := new(big.Int).Mul(big.NewInt(amount), big.NewInt(int64(remaining)))
-	n.Add(n, big.NewInt(int64(period)/2))
-	return n.Quo(n, big.NewInt(int64(period))).Int64()
-}
-
-func cycleEnd(start time.Time, cycle string) time.Time {
-	start = start.UTC()
-	months := 1
-	if cycle == "YEARLY" {
-		months = 12
-	}
-	next := start.AddDate(0, months, 1-start.Day())
-	days := next.AddDate(0, 1, -1).Day()
-	return next.AddDate(0, 0, min(days, start.Day())-1)
-}
-func usage(base, additional, used int64) resourceUsage {
-	return resourceUsage{base, additional, base + additional, used, max(0, base+additional-used), max(0, used-base-additional)}
 }
 
 func (s *Service) subscription(ctx context.Context, company uuid.UUID) (any, error) {
