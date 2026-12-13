@@ -123,7 +123,7 @@ func TestPipelineManagement(t *testing.T) {
 	checkOrder := func(names ...string) {
 		t.Helper()
 		var list []pipelines.Stage
-		body := call(employee, "GET", stages, "", 200)
+		body := call(admin, "GET", stages, "", 200)
 		if err := json.Unmarshal([]byte(body), &list); err != nil || len(list) != len(names) {
 			t.Fatal(body)
 		}

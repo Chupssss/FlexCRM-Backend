@@ -9,9 +9,296 @@ info:
     Для команд передавайте один Idempotency-Key UUID на запрос. Повторяйте запрос с тем же методом, путём и точными байтами тела.
     Цены указаны в копейках RUB. Конечный момент периода не включён. Синхронная тестовая оплата требует APP_ENV=local, BILLING_TEST_PAYMENTS=true и локального IP-адреса с портом в BASE_URL (например, 127.0.0.1:8080). Без неё заказы с доплатой возвращают 402 PAYMENT_FAILED.
 
+    Роли проверяются на сервере по актуальной записи пользователя, а не только по JWT.
+    Клиенты, контакты, комментарии, теги, сделки, чтение воронок/стадий и сотрудников, а также главная доступны ADMIN и MANAGER.
+    Создание и изменение сотрудников, создание/изменение/удаление воронок и стадий доступны только ADMIN.
+    EMPLOYEE имеет доступ к назначенным ему задачам и собственному профилю; закрытые операции возвращают 403 FORBIDDEN.
+    GET/PATCH /api/me/ требуют только активной учётной записи и доступны без подписки. Чужие записи компании недоступны.
+
     Рабочие методы CRM требуют TRIAL, ACTIVE или GRACE_PERIOD. После платного периода доступ сохраняется 24 часа.
     После неоплаченного TRIAL доступ прекращается сразу. При EXPIRED сотрудники видят сообщение об обращении к администратору.
 paths:
+  "/api/tasks/":
+    get:
+      tags:
+      - Tasks
+      summary: Получить задачи
+      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
+        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
+        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
+        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
+        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
+        completed_at, переход в другой статус очищает его. Новый исполнитель должен
+        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
+        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
+        комментарии задачи.
+      operationId: listTasks
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  "$ref": "#/components/schemas/Task"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+        '403':
+          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+    post:
+      tags:
+      - Tasks
+      summary: Создать задачу
+      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
+        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
+        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
+        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
+        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
+        completed_at, переход в другой статус очищает его. Новый исполнитель должен
+        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
+        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
+        комментарии задачи.
+      operationId: createTask
+      security:
+      - accessCookieAuth: []
+      responses:
+        '201':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Task"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '403':
+          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/CreateTaskRequest"
+  "/api/tasks/{id}/":
+    get:
+      tags:
+      - Tasks
+      summary: Получить задачу
+      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
+        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
+        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
+        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
+        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
+        completed_at, переход в другой статус очищает его. Новый исполнитель должен
+        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
+        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
+        комментарии задачи.
+      operationId: getTask
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Task"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '403':
+          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: TASK_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: &1
+          type: string
+          format: uuid
+    patch:
+      tags:
+      - Tasks
+      summary: Изменить задачу
+      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
+        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
+        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
+        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
+        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
+        completed_at, переход в другой статус очищает его. Новый исполнитель должен
+        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
+        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
+        комментарии задачи.
+      operationId: updateTask
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/Task"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '403':
+          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: TASK_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateTaskRequest"
+    delete:
+      tags:
+      - Tasks
+      summary: Удалить задачу
+      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
+        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
+        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
+        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
+        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
+        completed_at, переход в другой статус очищает его. Новый исполнитель должен
+        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
+        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
+        комментарии задачи.
+      operationId: deleteTask
+      security:
+      - accessCookieAuth: []
+      responses:
+        '204':
+          description: Удалено без тела ответа
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '403':
+          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+        '404':
+          description: TASK_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *1
+  "/api/me/":
+    get:
+      tags:
+      - Users
+      summary: Получить текущий аккаунт
+      description: Только текущий активный пользователь. Работает независимо от подписки.
+        PATCH принимает только имя, фамилию и email. Пропущенные поля и null сохраняют
+        прежние значения. Роль и активность этим методом изменить нельзя. Email уникален
+        во всей базе. Изменение email не требует выхода из текущей сессии, последующий
+        вход использует новый адрес.
+      operationId: getMe
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/UserRecord"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+    patch:
+      tags:
+      - Users
+      summary: Изменить текущий аккаунт
+      description: Только текущий активный пользователь. Работает независимо от подписки.
+        PATCH принимает только имя, фамилию и email. Пропущенные поля и null сохраняют
+        прежние значения. Роль и активность этим методом изменить нельзя. Email уникален
+        во всей базе. Изменение email не требует выхода из текущей сессии, последующий
+        вход использует новый адрес.
+      operationId: updateMe
+      security:
+      - accessCookieAuth: []
+      responses:
+        '200':
+          description: Успешно
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/UserRecord"
+        '401':
+          "$ref": "#/components/responses/E401"
+        '500':
+          "$ref": "#/components/responses/E500"
+        '400':
+          "$ref": "#/components/responses/E400"
+        '409':
+          description: EMAIL_ALREADY_EXISTS
+          content:
+            application/json:
+              schema:
+                "$ref": "#/components/schemas/ErrorResponse"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              "$ref": "#/components/schemas/UpdateMeRequest"
   /api/register/:
     post:
       tags:
@@ -1590,7 +1877,7 @@ paths:
               $ref: '#/components/schemas/CreateUserRequest'
       responses:
         '409':
-          description: USER_LIMIT_EXCEEDED
+          description: USER_LIMIT_EXCEEDED или EMAIL_ALREADY_EXISTS
           content:
             application/json:
               schema:
@@ -1666,7 +1953,7 @@ paths:
               $ref: '#/components/schemas/UpdateUserRequest'
       responses:
         '409':
-          description: USER_LIMIT_EXCEEDED
+          description: USER_LIMIT_EXCEEDED или EMAIL_ALREADY_EXISTS
           content:
             application/json:
               schema:
@@ -2869,6 +3156,113 @@ components:
           schema:
             "$ref": "#/components/schemas/ErrorResponse"
   schemas:
+    Task:
+      type: object
+      additionalProperties: false
+      required:
+      - id
+      - title
+      - status
+      - priority
+      - description
+      - assignee_id
+      - assignee_name
+      - client_id
+      - deal_id
+      - due_at
+      - completed_at
+      - created_at
+      - updated_at
+      properties:
+        title: &1
+          type: string
+          maxLength: 255
+          minLength: 1
+        description: &2
+          type: string
+          maxLength: 10000
+          nullable: true
+        assignee_id: &3
+          type: string
+          format: uuid
+          nullable: true
+        client_id: &4
+          type: string
+          format: uuid
+          nullable: true
+        deal_id: &5
+          type: string
+          format: uuid
+          nullable: true
+        status: &6
+          type: string
+          enum:
+          - NEW
+          - IN_PROGRESS
+          - BLOCKED
+          - DONE
+          - CANCELLED
+        priority: &7
+          type: string
+          enum:
+          - LOW
+          - MEDIUM
+          - HIGH
+        due_at: &8
+          type: string
+          format: date-time
+          nullable: true
+        id:
+          type: string
+          format: uuid
+        assignee_name:
+          type: string
+          nullable: true
+        completed_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+    CreateTaskRequest:
+      type: object
+      additionalProperties: false
+      required:
+      - title
+      properties: &9
+        title: *1
+        description: *2
+        assignee_id: *3
+        client_id: *4
+        deal_id: *5
+        status: *6
+        priority: *7
+        due_at: *8
+    UpdateTaskRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties: *9
+    UpdateMeRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        first_name:
+          type: string
+          maxLength: 100
+          minLength: 1
+        last_name:
+          type: string
+          maxLength: 100
+        email:
+          type: string
+          maxLength: 255
+          format: email
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -3183,6 +3577,14 @@ components:
       - phone
       - responsible_user_name
       properties:
+        position:
+          type: string
+          nullable: true
+          maxLength: 150
+        source:
+          type: string
+          nullable: true
+          maxLength: 150
         id:
           type: string
           format: uuid
@@ -3250,6 +3652,22 @@ components:
       - tags
       - contacts
       properties:
+        position:
+          type: string
+          nullable: true
+          maxLength: 150
+        source:
+          type: string
+          nullable: true
+          maxLength: 150
+        middle_name:
+          type: string
+          nullable: true
+          maxLength: 100
+        responsible_user_id:
+          type: string
+          format: uuid
+          nullable: true
         id:
           type: string
           format: uuid
@@ -4038,6 +4456,14 @@ components:
       - first_name
       - last_name
       properties:
+        position:
+          type: string
+          nullable: true
+          maxLength: 150
+        source:
+          type: string
+          nullable: true
+          maxLength: 150
         client_type:
           type: string
           enum:

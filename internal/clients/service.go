@@ -64,6 +64,11 @@ func validateClient(input *ClientInput) error {
 	input.Email = trimOptional(input.Email)
 	input.Phone = trimOptional(input.Phone)
 	input.Description = trimOptional(input.Description)
+	input.Position = trimOptional(input.Position)
+	input.Source = trimOptional(input.Source)
+	if !validText(input.Position, 150) || !validText(input.Source, 150) || (input.Position != nil && strings.ContainsRune(*input.Position, 0)) || (input.Source != nil && strings.ContainsRune(*input.Source, 0)) {
+		return ErrInvalid
+	}
 	if input.Type != "PERSON" && input.Type != "COMPANY" {
 		return ErrInvalid
 	}

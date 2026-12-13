@@ -22,7 +22,7 @@ const clientFields = `c.id, c.client_type,
  CASE WHEN c.client_type='COMPANY' THEN COALESCE(pc.first_name,c.first_name) ELSE c.first_name END,
  CASE WHEN c.client_type='COMPANY' THEN COALESCE(pc.last_name,c.last_name) ELSE c.last_name END,
  c.company_name, c.email, c.phone,
- CASE WHEN u.id IS NOT NULL THEN concat_ws(' ',u.first_name,u.last_name) END`
+ CASE WHEN u.id IS NOT NULL THEN concat_ws(' ',u.first_name,u.last_name) END, c.position, c.source`
 
 const clientJoins = ` FROM clients c
  LEFT JOIN users u ON u.id=c.responsible_user_id AND u.company_id=c.company_id
@@ -45,7 +45,7 @@ func (r *Repository) GetAll(ctx context.Context, companyID uuid.UUID, filter Fil
 	clients := make([]Client, 0)
 	for rows.Next() {
 		var c Client
-		if err = rows.Scan(&c.ID, &c.Type, &c.FirstName, &c.LastName, &c.CompanyName, &c.Email, &c.Phone, &c.ResponsibleName); err != nil {
+		if err = rows.Scan(&c.ID, &c.Type, &c.FirstName, &c.LastName, &c.CompanyName, &c.Email, &c.Phone, &c.ResponsibleName, &c.Position, &c.Source); err != nil {
 			return nil, err
 		}
 		clients = append(clients, c)
@@ -60,7 +60,7 @@ func (r *Repository) GetByID(ctx context.Context, companyID, id uuid.UUID) (*Cli
 	}
 	defer rollback(tx)
 	var c ClientDetail
-	err = tx.QueryRow(ctx, `SELECT `+clientFields+`,c.middle_name,c.responsible_user_id,c.description,c.created_at,c.updated_at`+clientJoins+`WHERE c.company_id=$1 AND c.id=$2`, companyID, id).Scan(&c.ID, &c.Type, &c.FirstName, &c.LastName, &c.CompanyName, &c.Email, &c.Phone, &c.ResponsibleName, &c.MiddleName, &c.ResponsibleID, &c.Description, &c.CreatedAt, &c.UpdatedAt)
+	err = tx.QueryRow(ctx, `SELECT `+clientFields+`,c.middle_name,c.responsible_user_id,c.description,c.created_at,c.updated_at`+clientJoins+`WHERE c.company_id=$1 AND c.id=$2`, companyID, id).Scan(&c.ID, &c.Type, &c.FirstName, &c.LastName, &c.CompanyName, &c.Email, &c.Phone, &c.ResponsibleName, &c.Position, &c.Source, &c.MiddleName, &c.ResponsibleID, &c.Description, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -150,8 +150,9 @@ func (r *Repository) Save(ctx context.Context, companyID, authorID, id uuid.UUID
 	}
 	defer rollback(tx)
 	var oldType string
+	var oldResponsible *uuid.UUID
 	if id != uuid.Nil {
-		err = tx.QueryRow(ctx, `SELECT client_type FROM clients WHERE company_id=$1 AND id=$2 FOR UPDATE`, companyID, id).Scan(&oldType)
+		err = tx.QueryRow(ctx, `SELECT client_type,responsible_user_id FROM clients WHERE company_id=$1 AND id=$2 FOR UPDATE`, companyID, id).Scan(&oldType, &oldResponsible)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return uuid.Nil, ErrNotFound
 		}
@@ -161,7 +162,7 @@ func (r *Repository) Save(ctx context.Context, companyID, authorID, id uuid.UUID
 	}
 	if input.ResponsibleID != nil {
 		var exists bool
-		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND company_id=$2 AND is_active=TRUE)`, input.ResponsibleID, companyID).Scan(&exists)
+		err = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM users WHERE id=$1 AND company_id=$2 AND (is_active OR $3::boolean))`, input.ResponsibleID, companyID, oldResponsible != nil && *oldResponsible == *input.ResponsibleID).Scan(&exists)
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -179,7 +180,7 @@ func (r *Repository) Save(ctx context.Context, companyID, authorID, id uuid.UUID
 			return uuid.Nil, err
 		}
 		id = uuid.New()
-		_, err = tx.Exec(ctx, `INSERT INTO clients (id,company_id,created_by,responsible_user_id,client_type,first_name,last_name,middle_name,company_name,email,phone,description,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW(),NOW())`, id, companyID, author, input.ResponsibleID, input.Type, input.FirstName, input.LastName, input.MiddleName, input.CompanyName, input.Email, input.Phone, input.Description)
+		_, err = tx.Exec(ctx, `INSERT INTO clients (id,company_id,created_by,responsible_user_id,client_type,first_name,last_name,middle_name,company_name,email,phone,description,position,source,created_at,updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,NOW(),NOW())`, id, companyID, author, input.ResponsibleID, input.Type, input.FirstName, input.LastName, input.MiddleName, input.CompanyName, input.Email, input.Phone, input.Description, input.Position, input.Source)
 		if err != nil {
 			return uuid.Nil, err
 		}
@@ -193,7 +194,7 @@ func (r *Repository) Save(ctx context.Context, companyID, authorID, id uuid.UUID
 				return uuid.Nil, ErrInvalid
 			}
 		}
-		_, err = tx.Exec(ctx, `UPDATE clients SET responsible_user_id=$3,client_type=$4,first_name=$5,last_name=$6,middle_name=$7,company_name=$8,email=$9,phone=$10,description=$11,updated_at=NOW() WHERE company_id=$1 AND id=$2`, companyID, id, input.ResponsibleID, input.Type, input.FirstName, input.LastName, input.MiddleName, input.CompanyName, input.Email, input.Phone, input.Description)
+		_, err = tx.Exec(ctx, `UPDATE clients SET responsible_user_id=$3,client_type=$4,first_name=$5,last_name=$6,middle_name=$7,company_name=$8,email=$9,phone=$10,description=$11,position=$12,source=$13,updated_at=NOW() WHERE company_id=$1 AND id=$2`, companyID, id, input.ResponsibleID, input.Type, input.FirstName, input.LastName, input.MiddleName, input.CompanyName, input.Email, input.Phone, input.Description, input.Position, input.Source)
 		if err != nil {
 			return uuid.Nil, err
 		}

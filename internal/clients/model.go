@@ -9,6 +9,8 @@ import (
 )
 
 type Client struct {
+	Position        *string   `json:"position"`
+	Source          *string   `json:"source"`
 	ID              uuid.UUID `json:"id"`
 	Type            string    `json:"client_type"`
 	FirstName       *string   `json:"first_name"`
@@ -32,6 +34,8 @@ type ClientDetail struct {
 }
 
 type ClientInput struct {
+	Position      *string    `json:"position"`
+	Source        *string    `json:"source"`
 	Type          string     `json:"client_type"`
 	FirstName     *string    `json:"first_name"`
 	LastName      *string    `json:"last_name"`
@@ -113,10 +117,12 @@ type Filter struct {
 
 type Profile struct {
 	Client
-	Description *string          `json:"description"`
-	LastComment *LastComment     `json:"last_comment"`
-	Tags        []string         `json:"tags"`
-	Contacts    []ProfileContact `json:"contacts"`
+	MiddleName    *string          `json:"middle_name"`
+	ResponsibleID *uuid.UUID       `json:"responsible_user_id"`
+	Description   *string          `json:"description"`
+	LastComment   *LastComment     `json:"last_comment"`
+	Tags          []string         `json:"tags"`
+	Contacts      []ProfileContact `json:"contacts"`
 }
 
 type ProfileContact struct {
@@ -130,11 +136,13 @@ type ProfileContact struct {
 
 func profileFromDetail(detail *ClientDetail) Profile {
 	profile := Profile{
-		Client:      detail.Client,
-		Description: detail.Description,
-		LastComment: detail.LastComment,
-		Tags:        make([]string, 0, len(detail.Tags)),
-		Contacts:    make([]ProfileContact, 0, len(detail.Contacts)),
+		Client:        detail.Client,
+		MiddleName:    detail.MiddleName,
+		ResponsibleID: detail.ResponsibleID,
+		Description:   detail.Description,
+		LastComment:   detail.LastComment,
+		Tags:          make([]string, 0, len(detail.Tags)),
+		Contacts:      make([]ProfileContact, 0, len(detail.Contacts)),
 	}
 	profile.Tags = append(profile.Tags, detail.Tags...)
 	if detail.Type == "COMPANY" {
