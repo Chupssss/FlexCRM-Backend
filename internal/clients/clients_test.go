@@ -121,7 +121,7 @@ func TestClientsDatabase(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err = db.Exec(ctx, `UPDATE users SET role='EMPLOYEE' WHERE id=$1`, user); err != nil {
+	if _, err = db.Exec(ctx, `UPDATE users SET role='MANAGER' WHERE id=$1`, user); err != nil {
 		t.Fatal(err)
 	}
 	adminUser := uuid.New()
@@ -133,7 +133,7 @@ func TestClientsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	manager := token.NewTokenManager("test-secret")
-	cookie, err := manager.CreateToken(user, company, "EMPLOYEE", time.Now().Add(time.Hour))
+	cookie, err := manager.CreateToken(user, company, "MANAGER", time.Now().Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -163,7 +163,7 @@ func TestClientsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if createdBy != user {
-		t.Fatal("created_by must be the signed-in employee, not the company admin")
+		t.Fatal("created_by must be the signed-in manager, not the company admin")
 	}
 	if detail.FirstName == nil || *detail.FirstName != "Анна" || detail.Tags == nil || detail.Contacts == nil {
 		t.Fatalf("unexpected detail: %+v", detail)
@@ -213,7 +213,7 @@ func TestClientsDatabase(t *testing.T) {
 		t.Fatal(err)
 	}
 	if comment.AuthorID != user {
-		t.Fatal("comment author must be the signed-in employee")
+		t.Fatal("comment author must be the signed-in manager")
 	}
 	request("PUT", base+"/comments/"+comment.ID.String(), `{"text":"Договорились о встрече"}`, 200)
 	if err = json.Unmarshal(request("GET", base, "", 200), &detail); err != nil {

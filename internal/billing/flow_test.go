@@ -90,7 +90,8 @@ func TestBillingAccessAndContacts(t *testing.T) {
 	exec(`INSERT INTO clients(id,company_id,created_by,client_type,company_name,created_at,updated_at)
  VALUES($1,$2,$3,'COMPANY','CRM',now(),now())`, client, company, admin)
 	path := "/clients/" + client.String() + "/contacts"
-	check(employee, "POST", "/api"+path, `{"first_name":"Ivan"}`, 201, "Ivan")
+	check(employee, "POST", "/api"+path, `{"first_name":"Ivan"}`, 403, "FORBIDDEN")
+	check(admin, "POST", "/api"+path, `{"first_name":"Ivan"}`, 201, "Ivan")
 	check(admin, "POST", "/api"+path+"/", `{"first_name":"Anna"}`, 409, "CLIENT_LIMIT_EXCEEDED")
 	exec("UPDATE billing_periods SET starts_at=now()-interval '336 hours',cycle_start=now()-interval '336 hours',ends_at=now()")
 	check(employee, "GET", "/api"+path, "", 403, "SUBSCRIPTION_EXPIRED")

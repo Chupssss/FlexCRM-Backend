@@ -9,6 +9,8 @@ import (
 )
 
 type Client struct {
+	Position        *string   `json:"position"`
+	Source          *string   `json:"source"`
 	ID              uuid.UUID `json:"id"`
 	Type            string    `json:"client_type"`
 	FirstName       *string   `json:"first_name"`
@@ -21,8 +23,6 @@ type Client struct {
 
 type ClientDetail struct {
 	Client
-	Position      *string      `json:"position"`
-	Source        *string      `json:"source"`
 	MiddleName    *string      `json:"middle_name"`
 	ResponsibleID *uuid.UUID   `json:"responsible_user_id"`
 	Description   *string      `json:"description"`
@@ -117,8 +117,6 @@ type Filter struct {
 
 type Profile struct {
 	Client
-	Position      *string          `json:"position"`
-	Source        *string          `json:"source"`
 	MiddleName    *string          `json:"middle_name"`
 	ResponsibleID *uuid.UUID       `json:"responsible_user_id"`
 	Description   *string          `json:"description"`
@@ -138,11 +136,9 @@ type ProfileContact struct {
 
 func profileFromDetail(detail *ClientDetail) Profile {
 	profile := Profile{
-		Position:      detail.Position,
-		Source:        detail.Source,
+		Client:        detail.Client,
 		MiddleName:    detail.MiddleName,
 		ResponsibleID: detail.ResponsibleID,
-		Client:        detail.Client,
 		Description:   detail.Description,
 		LastComment:   detail.LastComment,
 		Tags:          make([]string, 0, len(detail.Tags)),

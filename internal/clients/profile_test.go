@@ -126,6 +126,7 @@ func TestProfilePostgres(t *testing.T) {
 	}
 	organization, person, emptyCompany := uuid.New(), uuid.New(), uuid.New()
 	exec(`INSERT INTO clients(id,company_id,created_by,responsible_user_id,client_type,first_name,last_name,company_name,email,phone,description,created_at,updated_at) VALUES($1,$2,$3,$3,'COMPANY','Old','Name','Client Organization','info@example.com','123','Description',NOW(),NOW())`, organization, companyA, userA)
+	exec(`UPDATE clients SET middle_name='Middle' WHERE id=$1`, organization)
 	exec(`INSERT INTO clients(id,company_id,created_by,client_type,first_name,last_name,created_at,updated_at) VALUES($1,$2,$3,'PERSON','Person','Surname',NOW(),NOW())`, person, companyA, userA)
 	exec(`INSERT INTO clients(id,company_id,created_by,client_type,first_name,last_name,company_name,created_at,updated_at) VALUES($1,$2,$3,'COMPANY','Representative','Surname','Empty organization',NOW(),NOW())`, emptyCompany, companyA, userA)
 	now := time.Now().UTC().Truncate(time.Second)
@@ -176,6 +177,12 @@ func TestProfilePostgres(t *testing.T) {
 			if len(profile.Contacts) != 2 || profile.Contacts[0].ID != secondary1 || profile.Contacts[1].ID != secondary2 {
 				t.Fatalf("wrong contacts: %+v", profile.Contacts)
 			}
+			if profile.MiddleName == nil || *profile.MiddleName != "Middle" {
+				t.Fatalf("missing middle name: %+v", profile)
+			}
+			if profile.ResponsibleID == nil || *profile.ResponsibleID != userA {
+				t.Fatalf("missing responsible id: %+v", profile)
+			}
 			if profile.ResponsibleName == nil || *profile.ResponsibleName != "Manager One" || profile.Description == nil || *profile.Description != "Description" {
 				t.Fatalf("missing profile fields: %+v", profile)
 			}
@@ -189,7 +196,7 @@ func TestProfilePostgres(t *testing.T) {
 			if err := json.Unmarshal(res.Body.Bytes(), &fields); err != nil {
 				t.Fatal(err)
 			}
-			expected := []string{"id", "client_type", "first_name", "last_name", "company_name", "phone", "email", "responsible_user_name", "description", "last_comment", "tags", "contacts", "position", "source", "middle_name", "responsible_user_id"}
+			expected := []string{"id", "client_type", "first_name", "last_name", "company_name", "phone", "email", "responsible_user_name", "description", "last_comment", "tags", "contacts", "middle_name", "responsible_user_id", "position", "source"}
 			if len(fields) != len(expected) {
 				t.Fatalf("extra/missing profile fields: %v", fields)
 			}

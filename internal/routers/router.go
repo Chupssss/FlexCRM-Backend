@@ -35,12 +35,6 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	authRequired := middleware.Auth(deps.Tokenmanager)
 	protected := authRequired
 	if deps.Pool != nil {
-		taskHandler := tasks.NewHandler(deps.Pool)
-		for _, pattern := range []string{"GET /api/tasks", "GET /api/tasks/{id}", "POST /api/tasks", "PATCH /api/tasks/{id}", "DELETE /api/tasks/{id}"} {
-			handler := authRequired(middleware.Subscription(deps.Pool, taskHandler))
-			mux.Handle(pattern, handler)
-			mux.Handle(pattern+"/{$}", handler)
-		}
 		billingHandler := deps.BillingHandler
 		if billingHandler == nil {
 			billingHandler = billing.NewHandler(billing.NewService(billing.NewRepository(deps.Pool)))
@@ -51,11 +45,24 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		}
 	}
 
-	// Health
-	for _, pattern := range []string{"GET /api/me", "PATCH /api/me"} {
-		mux.Handle(pattern, authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
-		mux.Handle(pattern+"/{$}", authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+	crm := func(next http.Handler) http.Handler {
+		return protected(middleware.RequireRoles(next, "ADMIN", "MANAGER"))
 	}
+	adminOnly := func(next http.Handler) http.Handler { return protected(middleware.RequireRoles(next, "ADMIN")) }
+
+	if deps.Pool != nil {
+		taskHandler := tasks.NewHandler(deps.Pool)
+		for _, route := range []string{"GET /api/tasks", "POST /api/tasks", "GET /api/tasks/{id}", "PATCH /api/tasks/{id}", "DELETE /api/tasks/{id}"} {
+			mux.Handle(route, protected(taskHandler))
+			mux.Handle(route+"/{$}", protected(taskHandler))
+		}
+	}
+	mux.Handle("GET /api/me", authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+	mux.Handle("GET /api/me/{$}", authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+	mux.Handle("PATCH /api/me", authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+	mux.Handle("PATCH /api/me/{$}", authRequired(http.HandlerFunc(deps.UsersHandler.Me)))
+
+	// Health
 	mux.HandleFunc("GET /api/health", deps.HealthHandler.HealthCheck)
 	mux.HandleFunc("GET /api/ready", deps.HealthHandler.Ready)
 	mux.HandleFunc("GET /api/health/{$}", deps.HealthHandler.HealthCheck)
@@ -74,15 +81,12 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		mux.HandleFunc("POST "+route.path+"/{$}", route.handler)
 	}
 
-	mux.Handle(
-		"POST /api/register/user",
-		protected(
-			http.HandlerFunc(deps.AuthHandler.RegisterUser),
-		),
-	)
+	for _, path := range []string{"/api/register/user", "/api/register/user/{$}"} {
+		mux.Handle("POST "+path, adminOnly(http.HandlerFunc(deps.AuthHandler.RegisterUser)))
+	}
 
 	// Главная страница
-	generalHandler := protected(http.HandlerFunc(deps.GeneralHandler.Get))
+	generalHandler := crm(http.HandlerFunc(deps.GeneralHandler.Get))
 	mux.Handle("GET /api/general", generalHandler)
 	mux.Handle("GET /api/general/{$}", generalHandler)
 
@@ -98,7 +102,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"DELETE /api/deals/{id}", deps.DealsHandler.Delete},
 	}
 	for _, route := range dealRoutes {
-		handler := protected(route.handler)
+		handler := crm(route.handler)
 		mux.Handle(route.pattern, handler)
 		mux.Handle(route.pattern+"/{$}", handler)
 	}
@@ -129,7 +133,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	}
 
 	for _, route := range clientRoutes {
-		handler := protected(route.handler)
+		handler := crm(route.handler)
 		mux.Handle(route.method+" /api/clients"+route.path, handler)
 		mux.Handle(route.method+" /api/clients"+route.path+"/{$}", handler)
 	}
@@ -150,9 +154,10 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 
 	for _, prefix := range []string{"/api/users", "/api/v1/users"} {
 		for _, route := range userRoutes {
-			handler := protected(
-				route.handler,
-			)
+			handler := crm(route.handler)
+			if route.method != "GET" {
+				handler = adminOnly(route.handler)
+			}
 
 			mux.Handle(
 				route.method+" "+prefix+route.path,
@@ -167,12 +172,12 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 	}
 
 	for _, prefix := range []string{"/api", "/api/v1"} {
-		mux.Handle("GET "+prefix+"/users/options", protected(http.HandlerFunc(h.GetUsers)))
-		mux.Handle("GET "+prefix+"/users/options/{$}", protected(http.HandlerFunc(h.GetUsers)))
-		mux.Handle("GET "+prefix+"/tags", protected(http.HandlerFunc(h.GetTags)))
-		mux.Handle("GET "+prefix+"/tags/{$}", protected(http.HandlerFunc(h.GetTags)))
-		mux.Handle("POST "+prefix+"/tags", protected(http.HandlerFunc(h.CreateTag)))
-		mux.Handle("POST "+prefix+"/tags/{$}", protected(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("GET "+prefix+"/users/options", crm(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/users/options/{$}", crm(http.HandlerFunc(h.GetUsers)))
+		mux.Handle("GET "+prefix+"/tags", crm(http.HandlerFunc(h.GetTags)))
+		mux.Handle("GET "+prefix+"/tags/{$}", crm(http.HandlerFunc(h.GetTags)))
+		mux.Handle("POST "+prefix+"/tags", crm(http.HandlerFunc(h.CreateTag)))
+		mux.Handle("POST "+prefix+"/tags/{$}", crm(http.HandlerFunc(h.CreateTag)))
 	}
 
 	pipelineRoutes := []struct {
@@ -185,7 +190,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 		{"/api/v1/pipelines/{pipeline_id}/stages", deps.PipelinesHandler.Get_Stages},
 	}
 	for _, route := range pipelineRoutes {
-		handler := protected(route.handler)
+		handler := crm(route.handler)
 		mux.Handle("GET "+route.path, handler)
 		mux.Handle("GET "+route.path+"/{$}", handler)
 	}
@@ -203,7 +208,7 @@ func SetupRouter(mux *http.ServeMux, deps Dependencies) {
 			{"DELETE", "/{pipeline_id}/stages/{stage_id}", deps.PipelinesHandler.WriteStage},
 		} {
 			pattern := route.method + " " + prefix + route.path
-			handler := protected(route.handler)
+			handler := adminOnly(route.handler)
 			mux.Handle(pattern, handler)
 			mux.Handle(pattern+"/{$}", handler)
 		}
