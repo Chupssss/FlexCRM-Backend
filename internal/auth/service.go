@@ -1,7 +1,6 @@
 package auth
 
 import (
-	"FlexCRM-Backend/internal/password"
 	"FlexCRM-Backend/internal/token"
 	"context"
 	"crypto/rand"
@@ -37,7 +36,7 @@ type AuthResult struct {
 
 // Функция регистрации Админа и компании
 func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthResult, error) {
-	if !password.Valid(user.Password) {
+	if len(user.Password) < 8 || len(user.Password) > 72 {
 		log.Printf("%v", ErrInvalidPassword)
 		return nil, ErrInvalidPassword
 	}
@@ -48,26 +47,22 @@ func (serv *Service) Register(ctx context.Context, user *admin_company) (*AuthRe
 		return nil, err
 	}
 	role := "ADMIN"
-	var result *AuthResult
-	err = serv.repo.withTransaction(ctx, func(repo *RepoConn) error {
-		userID, companyID, err := repo.createUserCompany(ctx, &CreateAdminCompanyParams{
-			Company_name: user.Company_name,
-			Email:        user.Email,
-			PasswordHash: string(password_hash),
-			First_name:   user.First_name,
-			Last_name:    user.Last_name,
-			Role:         role,
-		})
-		if err != nil {
-			return err
-		}
-		result, err = serv.createTokens(ctx, repo, userID, companyID, role)
-		return err
+	user_id, company_id, err := serv.repo.CreateUserCompany(ctx, &CreateAdminCompanyParams{
+		Company_name: user.Company_name,
+		Email:        user.Email,
+		PasswordHash: string(password_hash),
+		First_name:   user.First_name,
+		Last_name:    user.Last_name,
+		Role:         role,
 	})
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	res, err := serv.CreateTokens(ctx, user_id, company_id, role)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 // Функция Логина пользователя
@@ -86,22 +81,27 @@ func (serv *Service) Login(ctx context.Context, us *user) (*AuthResult, error) {
 	if !user_data.IsActive {
 		return nil, ErrUserDeactive
 	}
-	return serv.createTokens(ctx, serv.repo, user_data.User_id, user_data.Company_id, user_data.Role)
+	res, err := serv.CreateTokens(ctx, user_data.User_id, user_data.Company_id, user_data.Role)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 // Функция по созданию refresh и access токенов
-func (serv *Service) createTokens(ctx context.Context, repo *RepoConn, user_id, company_id uuid.UUID, role string) (*AuthResult, error) {
+func (serv *Service) CreateTokens(ctx context.Context, user_id, company_id uuid.UUID, role string) (*AuthResult, error) {
 	// создание refresh токена
 	refresh_token := rand.Text()
 	refresh_expires := time.Now().AddDate(0, 0, 30)
 	hash_refresh_token := sha256.Sum256([]byte(refresh_token))
+	err := serv.repo.CreateRefreshToken(ctx, user_id, hash_refresh_token[:], refresh_expires)
+	if err != nil {
+		return nil, err
+	}
 	// создание access-токена
 	access_expires := time.Now().Add(15 * time.Minute)
 	access_token, err := serv.tokenManager.CreateToken(user_id, company_id, role, access_expires) //создание access токена длительностью 15 минут
 	if err != nil {
-		return nil, err
-	}
-	if err := repo.CreateRefreshToken(ctx, user_id, hash_refresh_token[:], refresh_expires); err != nil {
 		return nil, err
 	}
 	res := AuthResult{
@@ -115,29 +115,27 @@ func (serv *Service) createTokens(ctx context.Context, repo *RepoConn, user_id, 
 
 // Обработка Refresh token
 func (serv *Service) RefreshTokens(ctx context.Context, refresh_token string) (*AuthResult, error) {
-	tokenHash := sha256.Sum256([]byte(refresh_token))
-	var result *AuthResult
-	err := serv.repo.withTransaction(ctx, func(repo *RepoConn) error {
-		user, expiresAt, err := repo.lockRefreshSession(ctx, tokenHash[:])
-		if err != nil {
-			return err
-		}
-		if !user.IsActive {
-			return ErrRefreshTokenNotFound
-		}
-		if !time.Now().Before(expiresAt) {
-			return ErrRefreshTokenExpired
-		}
-		if err := repo.DeleteRefreshByRefreshtoken(ctx, tokenHash[:]); err != nil {
-			return err
-		}
-		result, err = serv.createTokens(ctx, repo, user.User_id, user.Company_id, user.Role)
-		return err
-	})
+	hash_refresh_token := sha256.Sum256([]byte(refresh_token)) // хэшируем для бд
+	user_id, exp_at, err := serv.repo.GetRefreshDataByRefreshtoken(ctx, hash_refresh_token[:])
 	if err != nil {
 		return nil, err
 	}
-	return result, nil
+	if time.Now().After(exp_at) {
+		return nil, ErrRefreshTokenExpired
+	}
+	err = serv.repo.DeleteRefreshByRefreshtoken(ctx, hash_refresh_token[:])
+	if err != nil {
+		return nil, err
+	}
+	company_id, role, err := serv.repo.GetUserByid(ctx, user_id)
+	if err != nil {
+		return nil, err
+	}
+	res, err := serv.CreateTokens(ctx, user_id, company_id, role)
+	if err != nil {
+		return nil, err
+	}
+	return res, nil
 }
 
 // Функция LogOut пользователя(удаление refresh-token)
@@ -156,7 +154,7 @@ func (serv *Service) RegisterUser(ctx context.Context, user_data *ManagerOrEmplo
 		log.Printf("%v", ErrInvalidRole)
 		return uuid.Nil, ErrInvalidRole
 	}
-	if !password.Valid(user_data.Password) {
+	if len(user_data.Password) < 8 || len(user_data.Password) > 72 {
 		log.Printf("%v", ErrInvalidPassword)
 		return uuid.Nil, ErrInvalidPassword
 	}

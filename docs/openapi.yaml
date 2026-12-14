@@ -2,303 +2,8 @@ openapi: 3.0.3
 info:
   title: FlexCRM API
   version: 1.0.0
-  description: |
-    REST API системы FlexCRM.
-
-    Операции Billing используют cookie access-token. Только GET /api/v1/billing/access доступен всем ролям.
-    Для команд передавайте один Idempotency-Key UUID на запрос. Повторяйте запрос с тем же методом, путём и точными байтами тела.
-    Цены указаны в копейках RUB. Конечный момент периода не включён. Синхронная тестовая оплата требует APP_ENV=local, BILLING_TEST_PAYMENTS=true и локального IP-адреса с портом в BASE_URL (например, 127.0.0.1:8080). Без неё заказы с доплатой возвращают 402 PAYMENT_FAILED.
-
-    Роли проверяются на сервере по актуальной записи пользователя, а не только по JWT.
-    Клиенты, контакты, комментарии, теги, сделки, чтение воронок/стадий и сотрудников, а также главная доступны ADMIN и MANAGER.
-    Создание и изменение сотрудников, создание/изменение/удаление воронок и стадий доступны только ADMIN.
-    EMPLOYEE имеет доступ к назначенным ему задачам и собственному профилю; закрытые операции возвращают 403 FORBIDDEN.
-    GET/PATCH /api/me/ требуют только активной учётной записи и доступны без подписки. Чужие записи компании недоступны.
-
-    Рабочие методы CRM требуют TRIAL, ACTIVE или GRACE_PERIOD. После платного периода доступ сохраняется 24 часа.
-    После неоплаченного TRIAL доступ прекращается сразу. При EXPIRED сотрудники видят сообщение об обращении к администратору.
+  description: REST API системы FlexCRM
 paths:
-  "/api/tasks/":
-    get:
-      tags:
-      - Tasks
-      summary: Получить задачи
-      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
-        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
-        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
-        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
-        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
-        completed_at, переход в другой статус очищает его. Новый исполнитель должен
-        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
-        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
-        комментарии задачи.
-      operationId: listTasks
-      security:
-      - accessCookieAuth: []
-      responses:
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  "$ref": "#/components/schemas/Task"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-        '403':
-          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-    post:
-      tags:
-      - Tasks
-      summary: Создать задачу
-      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
-        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
-        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
-        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
-        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
-        completed_at, переход в другой статус очищает его. Новый исполнитель должен
-        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
-        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
-        комментарии задачи.
-      operationId: createTask
-      security:
-      - accessCookieAuth: []
-      responses:
-        '201':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Task"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '403':
-          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/CreateTaskRequest"
-  "/api/tasks/{id}/":
-    get:
-      tags:
-      - Tasks
-      summary: Получить задачу
-      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
-        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
-        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
-        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
-        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
-        completed_at, переход в другой статус очищает его. Новый исполнитель должен
-        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
-        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
-        комментарии задачи.
-      operationId: getTask
-      security:
-      - accessCookieAuth: []
-      responses:
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Task"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '403':
-          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-        '404':
-          description: TASK_NOT_FOUND
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: &1
-          type: string
-          format: uuid
-    patch:
-      tags:
-      - Tasks
-      summary: Изменить задачу
-      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
-        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
-        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
-        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
-        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
-        completed_at, переход в другой статус очищает его. Новый исполнитель должен
-        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
-        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
-        комментарии задачи.
-      operationId: updateTask
-      security:
-      - accessCookieAuth: []
-      responses:
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Task"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '403':
-          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-        '404':
-          description: TASK_NOT_FOUND
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: *1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/UpdateTaskRequest"
-    delete:
-      tags:
-      - Tasks
-      summary: Удалить задачу
-      description: Требуются авторизация и доступ к CRM. ADMIN и MANAGER работают с
-        задачами своей компании. EMPLOYEE видит только назначенные ему задачи и может
-        менять только status. Запрос чужой или неназначенной сотруднику задачи возвращает
-        404. При создании status по умолчанию NEW, priority MEDIUM. PATCH сохраняет
-        пропущенные поля, null очищает необязательные поля. DONE и CANCELLED заполняют
-        completed_at, переход в другой статус очищает его. Новый исполнитель должен
-        быть активным сотрудником своей компании. Связанные клиент и сделка должны принадлежать
-        компании, а при указании обоих — соответствовать друг другу. DELETE также удаляет
-        комментарии задачи.
-      operationId: deleteTask
-      security:
-      - accessCookieAuth: []
-      responses:
-        '204':
-          description: Удалено без тела ответа
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '403':
-          description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-        '404':
-          description: TASK_NOT_FOUND
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema: *1
-  "/api/me/":
-    get:
-      tags:
-      - Users
-      summary: Получить текущий аккаунт
-      description: Только текущий активный пользователь. Работает независимо от подписки.
-        PATCH принимает только имя, фамилию и email. Пропущенные поля и null сохраняют
-        прежние значения. Роль и активность этим методом изменить нельзя. Email уникален
-        во всей базе. Изменение email не требует выхода из текущей сессии, последующий
-        вход использует новый адрес.
-      operationId: getMe
-      security:
-      - accessCookieAuth: []
-      responses:
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/UserRecord"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-    patch:
-      tags:
-      - Users
-      summary: Изменить текущий аккаунт
-      description: Только текущий активный пользователь. Работает независимо от подписки.
-        PATCH принимает только имя, фамилию и email. Пропущенные поля и null сохраняют
-        прежние значения. Роль и активность этим методом изменить нельзя. Email уникален
-        во всей базе. Изменение email не требует выхода из текущей сессии, последующий
-        вход использует новый адрес.
-      operationId: updateMe
-      security:
-      - accessCookieAuth: []
-      responses:
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/UserRecord"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '409':
-          description: EMAIL_ALREADY_EXISTS
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/ErrorResponse"
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/UpdateMeRequest"
   /api/register/:
     post:
       tags:
@@ -306,7 +11,7 @@ paths:
       summary: Зарегистрировать компанию и администратора
       description: '
 
-        В одной транзакции создаёт компанию, подписку NO_SUBSCRIPTION и первого пользователя
+        В одной транзакции создаёт новую компанию и её первого пользователя
 
         с ролью `ADMIN`.
 
@@ -337,7 +42,7 @@ paths:
               $ref: '#/components/schemas/RegisterRequest'
             example:
               company_name: ООО Ромашка
-              email: admin@flexcrm.ru
+              email: admin\@flexcrm.ru
               password: StrongPassword123!
               first_name: Булат
               last_name: Ахметов
@@ -348,13 +53,24 @@ paths:
             Set-Cookie:
               description: '
 
-                Устанавливает HttpOnly cookies `access-token` и `refresh-token`.
+                Устанавливает HttpOnly cookies `access_token` и `refresh_token`.
 
                 В production cookies должны иметь атрибуты Secure и SameSite.
 
                 '
               schema:
                 type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RegisterResponse'
+              example:
+                user:
+                  first_name: Булат
+                  last_name: Ахметов
+                  role: ADMIN
+                company:
+                  name: ООО Ромашка
         '400':
           description: Некорректный запрос или ошибка валидации
           content:
@@ -463,7 +179,7 @@ paths:
                 code: UNAUTHORIZED
                 message: Требуется авторизация
         '403':
-          description: Текущий пользователь не является администратором. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
+          description: Текущий пользователь не является администратором
           content:
             application/json:
               schema:
@@ -472,7 +188,7 @@ paths:
                 code: FORBIDDEN
                 message: Создавать пользователей может только администратор
         '409':
-          description: Пользователь с таким email уже существует. Возможен USER_LIMIT_EXCEEDED.
+          description: Пользователь с таким email уже существует
           content:
             application/json:
               schema:
@@ -512,7 +228,7 @@ paths:
             schema:
               $ref: '#/components/schemas/LoginRequest'
             example:
-              email: user@flexcrm.ru
+              email: user\@flexcrm.ru
               password: StrongPassword123!
       responses:
         '200':
@@ -521,13 +237,22 @@ paths:
             Set-Cookie:
               description: '
 
-                Устанавливает HttpOnly cookies `access-token` и `refresh-token`.
+                Устанавливает HttpOnly cookies `access_token` и `refresh_token`.
 
                 В production cookies должны иметь атрибуты Secure и SameSite.
 
                 '
               schema:
                 type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+              example:
+                user:
+                  first_name: Иван
+                  last_name: Петров
+                  role: EMPLOYEE
         '400':
           description: Некорректное тело запроса
           content:
@@ -670,11 +395,9 @@ paths:
 
         компании, последние активности и ближайшие задачи.
 
-
         Параметр `limit` одновременно ограничивает количество элементов
 
         в массивах `activities` и `tasks`.
-
 
         Данные возвращаются только для компании текущего пользователя.
 
@@ -738,7 +461,7 @@ paths:
                 code: UNAUTHORIZED
                 message: Требуется авторизация
         '403':
-          description: Пользователь не имеет доступа к ресурсу. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
+          description: Пользователь не имеет доступа к ресурсу
           content:
             application/json:
               schema:
@@ -764,16 +487,13 @@ paths:
 
         Возвращает список клиентов компании текущего пользователя.
 
-
         Для клиента типа `PERSON` поля `first_name` и `last_name` содержат
 
         данные физического лица, а `company_name` может иметь значение `null`.
 
-
         Для клиента типа `COMPANY` поля `first_name` и `last_name` содержат
 
         данные представителя компании
-
 
         Поле `responsible_user_name` содержит полное имя ответственного сотрудника
 
@@ -784,8 +504,6 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список клиентов успешно получен
           content:
@@ -803,7 +521,7 @@ paths:
                     first_name: Алексей
                     last_name: Сидоров
                     company_name: null
-                    email: alexey@example.com
+                    email: alexey\@example.com
                     phone: '+79995554433'
                     responsible_user_name: Булат Ахметов
                   - id: 78aa9c44-8a52-49e8-8281-751acef4032e
@@ -811,7 +529,7 @@ paths:
                     first_name: Иван
                     last_name: Петров
                     company_name: ООО Ромашка
-                    email: ivan.petrov@romashka.ru
+                    email: ivan.petrov\@romashka.ru
                     phone: '+74951234567'
                     responsible_user_name: Анна Смирнова
                   - id: b59cd2b3-9652-40a8-885f-b79664560727
@@ -825,12 +543,6 @@ paths:
                 emptyList:
                   summary: Клиенты отсутствуют
                   value: []
-        '400':
-          description: Некорректный фильтр
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
         '401':
           description: Пользователь не авторизован или токен недействителен
           content:
@@ -849,77 +561,6 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить список клиентов
-      parameters:
-      - name: q
-        in: query
-        schema:
-          type: string
-        description: Поиск по имени, компании, email и телефону
-      - name: client_type
-        in: query
-        schema:
-          type: string
-          enum:
-          - PERSON
-          - COMPANY
-      - name: responsible_user_id
-        in: query
-        schema:
-          type: string
-          format: uuid
-    post:
-      tags:
-      - Clients
-      summary: Добавить клиента
-      operationId: createClient
-      security:
-      - accessCookieAuth: []
-      responses:
-        '409':
-          description: CLIENT_LIMIT_EXCEEDED
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '201':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientDetail'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ClientInput'
-      description: Компания и created_by берутся из текущей сессии. Имя и фамилия обязательны для обоих типов. Для COMPANY нужно company_name; для PERSON оно должно отсутствовать или быть null.
   /api/clients/{id}/:
     get:
       tags:
@@ -959,8 +600,6 @@ paths:
           format: uuid
         example: 78aa9c44-8a52-49e8-8281-751acef4032e
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Профиль клиента успешно получен
           content:
@@ -977,7 +616,7 @@ paths:
                     last_name: Сидоров
                     company_name: null
                     phone: '+79995554433'
-                    email: alexey@example.com
+                    email: alexey\@example.com
                     responsible_user_name: Булат Ахметов
                     description: Заинтересован в услугах компании
                     last_comment: null
@@ -993,7 +632,7 @@ paths:
                     last_name: Петров
                     company_name: ООО Ромашка
                     phone: '+74951234567'
-                    email: info@romashka.ru
+                    email: info\@romashka.ru
                     responsible_user_name: Анна Смирнова
                     description: Компания занимается поставкой оборудования
                     last_comment:
@@ -1008,13 +647,13 @@ paths:
                       first_name: Мария
                       last_name: Соколова
                       phone: '+79990002233'
-                      email: maria@romashka.ru
+                      email: maria\@romashka.ru
                       position: Бухгалтер
                     - id: 00000000-0000-4000-8000-000000000002
                       first_name: Алексей
                       last_name: Орлов
                       phone: '+79990003344'
-                      email: alexey@romashka.ru
+                      email: alexey\@romashka.ru
                       position: Менеджер по закупкам
         '400':
           description: Идентификатор клиента имеет некорректный формат
@@ -1052,789 +691,22 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить профиль клиента
-    put:
-      tags:
-      - Clients
-      summary: Обновить клиента
-      operationId: updateClient
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientDetail'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ClientInput'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      description: 'Полная замена редактируемых полей: пропущенные необязательные поля очищаются. Контакты, комментарии и теги меняются отдельными запросами. Для смены COMPANY на PERSON сначала удалите контакты.'
-    delete:
-      tags:
-      - Clients
-      summary: Удалить клиента
-      operationId: deleteClient
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '204':
-          description: Успешно
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: У клиента есть связанные сделки или задачи
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      description: При наличии сделок или задач удаление запрещено. Иначе удаляются клиент, его контакты, комментарии, связи с тегами и история CLIENT. Сами теги остаются.
-  /api/clients/{id}/contacts/:
-    get:
-      tags:
-      - Clients
-      summary: Получить все контакты клиента
-      operationId: getClientContacts
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ContactRecord'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      description: Все контакты, включая основной. В профиле основной контакт исключается из contacts.
-    post:
-      tags:
-      - Clients
-      summary: Добавить контакт
-      operationId: createClientContacts
-      security:
-      - accessCookieAuth: []
-      responses:
-        '409':
-          description: CLIENT_LIMIT_EXCEEDED
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '201':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContactRecord'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ContactInput'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      description: Только для COMPANY. Для основного контакта обязательна фамилия. is_primary=true снимает флаг с предыдущего основного контакта и обновляет имя представителя в карточке.
-  /api/clients/{id}/contacts/{contact_id}/:
-    put:
-      tags:
-      - Clients
-      summary: Изменить контакт
-      operationId: updateClientContacts
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ContactRecord'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ContactInput'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: contact_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    delete:
-      tags:
-      - Clients
-      summary: Удалить контакт
-      operationId: deleteClientContacts
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '204':
-          description: Успешно
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: contact_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-  /api/clients/{id}/comments/:
-    get:
-      tags:
-      - Clients
-      summary: Получить комментарии клиента
-      operationId: getClientComments
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ClientComment'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    post:
-      tags:
-      - Clients
-      summary: Добавить комментарий
-      operationId: createClientComments
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '201':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientComment'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CommentInput'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      description: Автор нового комментария — текущий пользователь. При редактировании автор не меняется.
-  /api/clients/{id}/comments/{comment_id}/:
-    put:
-      tags:
-      - Clients
-      summary: Изменить комментарий
-      operationId: updateClientComments
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientComment'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CommentInput'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: comment_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    delete:
-      tags:
-      - Clients
-      summary: Удалить комментарий
-      operationId: deleteClientComments
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '204':
-          description: Успешно
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: comment_id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-  /api/clients/{id}/tags/:
-    get:
-      tags:
-      - Clients
-      summary: Получить теги клиента с ID
-      operationId: getClientTags
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ClientTag'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-    put:
-      tags:
-      - Clients
-      summary: Заменить теги клиента
-      operationId: setClientTags
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '204':
-          description: Успешно
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ClientTagsInput'
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      description: Теги должны принадлежать текущей компании. [] очищает список. Повторяющиеся ID игнорируются.
-  /api/tags/:
-    get:
-      tags:
-      - Clients
-      summary: Получить теги компании
-      operationId: getCompanyTags
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/ClientTag'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-    post:
-      tags:
-      - Clients
-      summary: Добавить тег
-      operationId: createCompanyTag
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '201':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ClientTag'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ClientTagInput'
-      description: Если тег с таким названием уже есть (без учёта регистра), возвращается существующая запись.
-  /api/users/options/:
-    get:
-      tags:
-      - Users
-      summary: Получить активных сотрудников для выбора ответственного
-      operationId: getUserOptions
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Успешно
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/UserOption'
-        '400':
-          description: Некорректные данные
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '401':
-          description: Требуется авторизация
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '404':
-          description: Запись не найдена
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          description: Ошибка сервера
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-      description: Только активные сотрудники компании текущего пользователя. Полный список сотрудников остаётся по адресу /api/users/.
   /api/users/:
     get:
       tags:
       - Users
-      summary: Получить список сотрудников
-      description: Полный список сотрудников компании, включая неактивных. Для выбора ответственного используйте /api/users/options/.
+      summary: Получить сотрудников для выбора ответственного
+      description: '
+
+        Возвращает активных сотрудников компании текущего пользователя.
+
+        Используется для заполнения выпадающего списка ответственных при создании сделки.
+
+        '
       operationId: getUsers
       security:
       - accessCookieAuth: []
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список сотрудников успешно получен
           content:
@@ -1842,7 +714,14 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/UserRecord'
+                  $ref: '#/components/schemas/UserOption'
+              example:
+              - id: 00000000-0000-4000-8000-000000000011
+                first_name: Булат
+                last_name: Ахметов
+              - id: 00000000-0000-4000-8000-000000000012
+                first_name: Анна
+                last_name: Смирнова
         '401':
           description: Пользователь не авторизован или токен недействителен
           content:
@@ -1861,158 +740,7 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить список сотрудников
-    post:
-      tags:
-      - Users
-      summary: Создать сотрудника
-      description: Доступно только ADMIN. Сотрудник создаётся в компании администратора с ролью MANAGER или EMPLOYEE и активным статусом.
-      operationId: createUser
-      security:
-      - accessCookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateUserRequest'
-      responses:
-        '409':
-          description: USER_LIMIT_EXCEEDED или EMAIL_ALREADY_EXISTS
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '201':
-          description: Сотрудник создан
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserRecord'
-        '400':
-          description: Некорректное тело запроса или обязательные поля
-        '401':
-          description: Требуется авторизация
-        '403':
-          description: Требуется роль ADMIN. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-            text/plain:
-              schema:
-                type: string
-        '500':
-          description: Не удалось создать сотрудника
-
-  /api/users/{id}:
-    parameters:
-    - name: id
-      in: path
-      required: true
-      schema:
-        type: string
-        format: uuid
-    get:
-      tags:
-      - Users
-      summary: Получить сотрудника
-      description: Любой авторизованный пользователь может получить сотрудника своей компании, включая неактивного.
-      operationId: getUserById
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          description: Данные сотрудника
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserRecord'
-        '400':
-          description: Некорректный UUID сотрудника
-        '401':
-          description: Требуется авторизация
-        '404':
-          description: Сотрудник не найден в компании текущего пользователя
-        '500':
-          description: Не удалось получить сотрудника
-    patch:
-      tags:
-      - Users
-      summary: Обновить сотрудника
-      description: Доступно только ADMIN для сотрудников своей компании. Пропущенные поля и значения null сохраняют текущие значения. Администратору нельзя изменить роль или отключить его учётную запись.
-      operationId: updateUser
-      security:
-      - accessCookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateUserRequest'
-      responses:
-        '409':
-          description: USER_LIMIT_EXCEEDED или EMAIL_ALREADY_EXISTS
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '200':
-          description: Обновлённые данные сотрудника
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/UserRecord'
-        '400':
-          description: Некорректный UUID, тело запроса или значения полей
-        '401':
-          description: Требуется авторизация
-        '403':
-          description: Требуется роль ADMIN либо запрошено запрещённое изменение записи администратора. Возможны SUBSCRIPTION_REQUIRED и SUBSCRIPTION_EXPIRED.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-            text/plain:
-              schema:
-                type: string
-        '404':
-          description: Сотрудник не найден в компании текущего пользователя
-        '500':
-          description: Не удалось обновить сотрудника
-
   /api/pipelines/:
-    post:
-      tags: [Pipelines]
-      summary: Создать воронку
-      operationId: createPipeline
-      description: Только ADMIN своей компании при доступе к CRM. Создаёт активную воронку без стадий в пределах лимита тарифа.
-      security:
-      - accessCookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreatePipelineRequest'
-      responses:
-        '201':
-          description: Данные после сохранения
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Pipeline'
-        '400':
-          $ref: '#/components/responses/E400'
-        '401':
-          $ref: '#/components/responses/E401'
-        '403':
-          $ref: '#/components/responses/PipelineForbidden'
-        '409':
-          $ref: '#/components/responses/PipelineLimit'
-        '500':
-          $ref: '#/components/responses/E500'
     get:
       tags:
       - Pipelines
@@ -2028,8 +756,6 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список воронок успешно получен
           content:
@@ -2061,96 +787,7 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить список воронок
-  /api/pipelines/{pipeline_id}/:
-    patch:
-      tags: [Pipelines]
-      summary: Изменить воронку
-      operationId: updatePipeline
-      description: Только ADMIN своей компании при доступе к CRM. Передайте хотя бы одно поле со значением, отличным от null. Для удаления описания передайте пустую строку. Пропущенные поля и null сохраняют прежние значения.
-      security:
-      - accessCookieAuth: []
-      parameters:
-      - $ref: '#/components/parameters/PipelineID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdatePipelineRequest'
-      responses:
-        '200':
-          description: Данные после сохранения
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Pipeline'
-        '400':
-          $ref: '#/components/responses/E400'
-        '401':
-          $ref: '#/components/responses/E401'
-        '403':
-          $ref: '#/components/responses/PipelineForbidden'
-        '404':
-          $ref: '#/components/responses/PipelineResourceNotFound'
-        '500':
-          $ref: '#/components/responses/E500'
-    delete:
-      tags: [Pipelines]
-      summary: Удалить воронку
-      operationId: deletePipeline
-      description: Только ADMIN своей компании при доступе к CRM. При наличии сделок возвращает 409. Все стадии удаляются вместе с воронкой.
-      security:
-      - accessCookieAuth: []
-      parameters:
-      - $ref: '#/components/parameters/PipelineID'
-      responses:
-        '204':
-          description: Удалено без тела ответа
-        '400':
-          $ref: '#/components/responses/E400'
-        '401':
-          $ref: '#/components/responses/E401'
-        '403':
-          $ref: '#/components/responses/PipelineForbidden'
-        '404':
-          $ref: '#/components/responses/PipelineResourceNotFound'
-        '409':
-          $ref: '#/components/responses/PipelineLinkedDeals'
-        '500':
-          $ref: '#/components/responses/E500'
   /api/pipelines/{pipeline_id}/stages/:
-    post:
-      tags: [Pipelines]
-      summary: Создать стадию
-      operationId: createStage
-      description: Только ADMIN своей компании при доступе к CRM. Без position стадия добавляется в конец. Допустимы позиции от 0 до числа стадий включительно. Тип по умолчанию OPEN.
-      security:
-      - accessCookieAuth: []
-      parameters:
-      - $ref: '#/components/parameters/PipelineID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/CreateStageRequest'
-      responses:
-        '201':
-          description: Данные после сохранения
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StageOption'
-        '400':
-          $ref: '#/components/responses/E400'
-        '401':
-          $ref: '#/components/responses/E401'
-        '403':
-          $ref: '#/components/responses/PipelineForbidden'
-        '404':
-          $ref: '#/components/responses/PipelineResourceNotFound'
-        '500':
-          $ref: '#/components/responses/E500'
     get:
       tags:
       - Pipelines
@@ -2175,8 +812,6 @@ paths:
           format: uuid
         example: 00000000-0000-4000-8000-000000000021
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Список стадий успешно получен
           content:
@@ -2189,18 +824,12 @@ paths:
               - id: 00000000-0000-4000-8000-000000000031
                 name: Новый
                 position: 1
-                pipeline_id: 00000000-0000-4000-8000-000000000021
-                stage_type: OPEN
               - id: 00000000-0000-4000-8000-000000000032
                 name: Переговоры
                 position: 2
-                pipeline_id: 00000000-0000-4000-8000-000000000021
-                stage_type: OPEN
               - id: 00000000-0000-4000-8000-000000000033
                 name: Договор
                 position: 3
-                pipeline_id: 00000000-0000-4000-8000-000000000021
-                stage_type: OPEN
         '400':
           description: Идентификатор воронки имеет некорректный формат
           content:
@@ -2237,65 +866,6 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось получить стадии воронки
-  /api/pipelines/{pipeline_id}/stages/{stage_id}/:
-    patch:
-      tags: [Pipelines]
-      summary: Изменить стадию
-      operationId: updateStage
-      description: Только ADMIN своей компании при доступе к CRM. Передайте хотя бы одно поле со значением, отличным от null. Позиции от 0 до числа стадий минус один. При переносе соседние стадии сдвигаются.
-      security:
-      - accessCookieAuth: []
-      parameters:
-      - $ref: '#/components/parameters/PipelineID'
-      - $ref: '#/components/parameters/StageID'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateStageRequest'
-      responses:
-        '200':
-          description: Данные после сохранения
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/StageOption'
-        '400':
-          $ref: '#/components/responses/E400'
-        '401':
-          $ref: '#/components/responses/E401'
-        '403':
-          $ref: '#/components/responses/PipelineForbidden'
-        '404':
-          $ref: '#/components/responses/PipelineResourceNotFound'
-        '500':
-          $ref: '#/components/responses/E500'
-    delete:
-      tags: [Pipelines]
-      summary: Удалить стадию
-      operationId: deleteStage
-      description: Только ADMIN своей компании при доступе к CRM. При наличии сделок возвращает 409. Оставшиеся стадии перенумеровываются с нуля.
-      security:
-      - accessCookieAuth: []
-      parameters:
-      - $ref: '#/components/parameters/PipelineID'
-      - $ref: '#/components/parameters/StageID'
-      responses:
-        '204':
-          description: Удалено без тела ответа
-        '400':
-          $ref: '#/components/responses/E400'
-        '401':
-          $ref: '#/components/responses/E401'
-        '403':
-          $ref: '#/components/responses/PipelineForbidden'
-        '404':
-          $ref: '#/components/responses/PipelineResourceNotFound'
-        '409':
-          $ref: '#/components/responses/PipelineLinkedDeals'
-        '500':
-          $ref: '#/components/responses/E500'
   /api/deals/:
     get:
       tags:
@@ -2307,11 +877,9 @@ paths:
 
         Для каждой воронки возвращаются её стадии, а для каждой стадии — сделки.
 
-
         Стадии сортируются по полю `position`. Пустые стадии также возвращаются
 
         с пустым массивом `deals`.
-
 
         В каждой сделке возвращаются данные клиента. Для клиента типа `PERSON`
 
@@ -2326,8 +894,6 @@ paths:
       security:
       - accessCookieAuth: []
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '200':
           description: Воронки со стадиями и сделками успешно получены
           content:
@@ -2416,11 +982,9 @@ paths:
 
         Создаёт новую сделку в выбранной воронке и на выбранной стадии.
 
-
         `company_id` и `created_by` не передаются frontend: backend определяет
 
         их по текущему авторизованному пользователю.
-
 
         Backend проверяет, что клиент, ответственный сотрудник и воронка
 
@@ -2449,8 +1013,6 @@ paths:
               description: null
               expected_close_at: null
       responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
         '201':
           description: Сделка успешно создана
           content:
@@ -2484,8 +1046,8 @@ paths:
                 negativeAmount:
                   summary: Отрицательная сумма сделки
                   value:
-                    code: INVALID_DEAL_DATA
-                    message: Проверьте значения полей сделки
+                    code: INVALID_AMOUNT
+                    message: Сумма сделки не может быть отрицательной
         '401':
           description: Пользователь не авторизован или токен недействителен
           content:
@@ -2513,764 +1075,19 @@ paths:
               example:
                 code: INTERNAL_ERROR
                 message: Не удалось создать сделку
-  /api/deals/{id}:
-    parameters:
-    - $ref: '#/components/parameters/DealID'
-    patch:
-      tags:
-      - Deals
-      summary: Редактировать сделку
-      description: >
-        Обновляет только переданные поля сделки компании текущего пользователя.
-        Значение null очищает описание, сумму, дату закрытия или ответственного.
-        Клиент и ответственный должны принадлежать той же компании, что и сделка.
-      operationId: updateDeal
-      security:
-      - accessCookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/UpdateDealRequest'
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          $ref: '#/components/responses/UpdatedDeal'
-        '400':
-          $ref: '#/components/responses/InvalidDealRequest'
-        '401':
-          $ref: '#/components/responses/DealUnauthorized'
-        '404':
-          description: Сделка, выбранный клиент или ответственный не найдены в компании
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          $ref: '#/components/responses/DealInternalError'
-    delete:
-      tags:
-      - Deals
-      summary: Удалить сделку
-      description: Удаляет сделку компании текущего пользователя и её комментарии.
-      operationId: deleteDeal
-      security:
-      - accessCookieAuth: []
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '204':
-          description: Сделка удалена
-        '400':
-          $ref: '#/components/responses/InvalidDealRequest'
-        '401':
-          $ref: '#/components/responses/DealUnauthorized'
-        '404':
-          description: Сделка не найдена в компании
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '409':
-          description: К сделке привязаны задачи
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-              example:
-                code: DEAL_HAS_LINKED_TASKS
-                message: К сделке привязаны задачи
-        '500':
-          $ref: '#/components/responses/DealInternalError'
-  /api/deals/{id}/stage:
-    parameters:
-    - $ref: '#/components/parameters/DealID'
-    patch:
-      tags:
-      - Deals
-      summary: Переместить сделку на другую стадию
-      description: Перемещает сделку компании текущего пользователя на стадию её текущей воронки.
-      operationId: moveDealStage
-      security:
-      - accessCookieAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/MoveDealStageRequest'
-      responses:
-        '403':
-          $ref: '#/components/responses/CRMSubscriptionError'
-        '200':
-          $ref: '#/components/responses/UpdatedDeal'
-        '400':
-          $ref: '#/components/responses/InvalidDealRequest'
-        '401':
-          $ref: '#/components/responses/DealUnauthorized'
-        '404':
-          description: Сделка не найдена в компании или стадия отсутствует в её воронке
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
-        '500':
-          $ref: '#/components/responses/DealInternalError'
-  "/api/v1/billing/access":
-    get:
-      operationId: getBillingAccess
-      summary: Проверить доступ для любой роли
-      description: Для всех ролей, включая EXPIRED. Только status и can_manage.
-      parameters: []
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Access"
-              example:
-                status: EXPIRED
-                can_manage: false
-        '401':
-          "$ref": "#/components/responses/E401"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/plans":
-    get:
-      operationId: listBillingPlans
-      summary: Получить три актуальных тарифа
-      description: ADMIN, включая EXPIRED. Годовые цены уже включают скидку.
-      parameters: []
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  "$ref": "#/components/schemas/Plan"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/subscription":
-    get:
-      operationId: getSubscription
-      summary: Получить подписку и использование
-      description: ADMIN. При EXPIRED только сведения для возобновления, без usage.
-        prepaid — оплаченный будущий период, scheduled — отложенное изменение. Отсутствующие
-        объекты опускаются.
-      parameters: []
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Subscription"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/trial":
-    post:
-      operationId: startTrial
-      summary: Активировать TEAM на 14 суток
-      description: Только NO_SUBSCRIPTION. Повтор с новым ключом после активации даёт
-        409 TRIAL_ALREADY_USED.
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Subscription"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '409':
-          "$ref": "#/components/responses/E409"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/test/finish-trial":
-    post:
-      operationId: finishTrialForTest
-      summary: Завершить пробный период в локальном тесте
-      description: >-
-        Только ADMIN, APP_ENV=local, BILLING_TEST_PAYMENTS=true и BASE_URL на loopback IP.
-        Тело запроса отсутствует. Переносит полный 336-часовой пробный период в прошлое.
-        Если есть будущий период, оплаченный через provider=test, активирует его сейчас
-        без повторного списания. Иначе доступ становится EXPIRED, можно оплатить RENEW
-        с дополнительными пакетами. Не меняет обычные правила расчёта стоимости.
-        Вне локального тестового режима возвращает 404. При отсутствии текущего TRIAL
-        возвращает 409 TRIAL_TEST_NOT_AVAILABLE, при нетестовом будущем платеже —
-        409 TEST_PAYMENT_REQUIRED. Повтор с тем же Idempotency-Key возвращает сохранённый результат.
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Subscription"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '404':
-          "$ref": "#/components/responses/E404"
-        '409':
-          "$ref": "#/components/responses/E409"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/quotes":
-    post:
-      operationId: quoteSubscription
-      summary: Рассчитать итоговую конфигурацию
-      description: Передавать полное желаемое количество пакетов. PURCHASE при первой
-        оплате или TRIAL, RENEW при GRACE_PERIOD (с конца прошлого оплаченного периода)
-        или EXPIRED (с момента успешной оплаты), CHANGE при ACTIVE. Сервер определяет
-        дату, пересчитывает цену и даёт рекомендацию. При TRIAL пакеты недоступны. Расчёт
-        не меняет доступ. При покупке во время TRIAL оплаченный период начинается в
-        конце пробного. Расчёт действителен до confirm_before, максимум 15 минут.
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/QuoteRequest"
-      responses:
-        '201':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Quote"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '409':
-          "$ref": "#/components/responses/E409"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/orders":
-    post:
-      operationId: confirmBillingQuote
-      summary: Подтвердить расчёт
-      description: Идентификаторы заказа и расчёта совпадают. Сервер повторно проверяет
-        срок, состояние подписки и доступные места. В тестовом режиме оплата синхронная,
-        реальные деньги не списываются. APPLIED означает подтверждение заказа, включая
-        предоплату будущего периода. SCHEDULED означает отложенное изменение без оплаты
-        сейчас.
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required:
-              - quote_id
-              properties:
-                quote_id:
-                  type: string
-                  format: uuid
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Order"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '402':
-          "$ref": "#/components/responses/E402"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '404':
-          "$ref": "#/components/responses/E404"
-        '409':
-          "$ref": "#/components/responses/E409"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/orders/{id}":
-    get:
-      operationId: getBillingOrder
-      summary: Проверить результат подтверждения
-      description: Доступен администратору даже при EXPIRED. Заказы других компаний
-        возвращают 404.
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Order"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '404':
-          "$ref": "#/components/responses/E404"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-    delete:
-      operationId: cancelScheduledChange
-      summary: Отменить отложенное изменение
-      description: Только SCHEDULED до наступления даты изменения. Предоплаченный период
-        не отменяется.
-      parameters:
-      - name: id
-        in: path
-        required: true
-        schema:
-          type: string
-          format: uuid
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/Order"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '404':
-          "$ref": "#/components/responses/E404"
-        '409':
-          "$ref": "#/components/responses/E409"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/auto-renew":
-    put:
-      operationId: setBillingAutoRenew
-      summary: Включить или выключить автопродление
-      description: Только для оплаченной подписки до её окончания. Для включения требуется
-        сохранённый способ оплаты.
-      parameters:
-      - name: Idempotency-Key
-        in: header
-        required: true
-        schema:
-          type: string
-          format: uuid
-        description: Один UUID на команду. Повтор с другим телом или путём даёт 409.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              "$ref": "#/components/schemas/AutoRenew"
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/AutoRenew"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '409':
-          "$ref": "#/components/responses/E409"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
-  "/api/v1/billing/payments":
-    get:
-      operationId: listPayments
-      summary: Получить историю платежей
-      description: ADMIN до блокировки. От новых к старым, курсор непрозрачный.
-      parameters:
-      - name: cursor
-        in: query
-        schema:
-          type: string
-      - name: limit
-        in: query
-        schema:
-          type: integer
-          format: int32
-          minimum: 1
-          maximum: 100
-          default: 20
-      responses:
-        '200':
-          description: Успешное выполнение
-          content:
-            application/json:
-              schema:
-                "$ref": "#/components/schemas/PaymentPage"
-        '400':
-          "$ref": "#/components/responses/E400"
-        '401':
-          "$ref": "#/components/responses/E401"
-        '403':
-          "$ref": "#/components/responses/E403"
-        '500':
-          "$ref": "#/components/responses/E500"
-      tags:
-      - Billing
-      security:
-      - accessCookieAuth: []
 components:
   securitySchemes:
     accessCookieAuth:
       type: apiKey
       in: cookie
-      name: access-token
+      name: access_token
       description: JWT access-токен в HttpOnly cookie
     refreshCookieAuth:
       type: apiKey
       in: cookie
-      name: refresh-token
+      name: refresh_token
       description: JWT refresh-токен в HttpOnly cookie
-  parameters:
-    PipelineID:
-      name: pipeline_id
-      in: path
-      required: true
-      schema: {type: string, format: uuid}
-    StageID:
-      name: stage_id
-      in: path
-      required: true
-      schema: {type: string, format: uuid}
-    DealID:
-      name: id
-      in: path
-      required: true
-      description: UUID сделки
-      schema:
-        type: string
-        format: uuid
-  responses:
-    PipelineForbidden:
-      description: FORBIDDEN, SUBSCRIPTION_REQUIRED или SUBSCRIPTION_EXPIRED
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    PipelineResourceNotFound:
-      description: PIPELINE_NOT_FOUND или STAGE_NOT_FOUND, включая объекты другой компании
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    PipelineLinkedDeals:
-      description: LINKED_DEALS — сначала перенесите или удалите связанные сделки
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    PipelineLimit:
-      description: PIPELINE_LIMIT_EXCEEDED — достигнут лимит воронок тарифа
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    UpdatedDeal:
-      description: Актуальные данные сделки
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/DealMutationResponse'
-    InvalidDealRequest:
-      description: Некорректный UUID, JSON или значения полей
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    DealUnauthorized:
-      description: Пользователь не авторизован или токен недействителен
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    DealInternalError:
-      description: Внутренняя ошибка сервера
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/ErrorResponse'
-    E400:
-      description: VALIDATION_ERROR
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    E401:
-      description: UNAUTHORIZED
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    E402:
-      description: PAYMENT_FAILED
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    E403:
-      description: SUBSCRIPTION_ADMIN_REQUIRED или SUBSCRIPTION_EXPIRED
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    E404:
-      description: NOT_FOUND, включая объекты чужой компании
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    E409:
-      description: TRIAL_ALREADY_USED, TRIAL_ADDONS_UNAVAILABLE, PLAN_DOWNGRADE_CONFLICT,
-        QUOTE_STALE, IDEMPOTENCY_CONFLICT, PAYMENT_METHOD_REQUIRED, CHANGE_PENDING.
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    E500:
-      description: INTERNAL_ERROR
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
-    CRMSubscriptionError:
-      description: SUBSCRIPTION_REQUIRED до активации или SUBSCRIPTION_EXPIRED после окончания
-        доступа.
-      content:
-        application/json:
-          schema:
-            "$ref": "#/components/schemas/ErrorResponse"
   schemas:
-    Task:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - title
-      - status
-      - priority
-      - description
-      - assignee_id
-      - assignee_name
-      - client_id
-      - deal_id
-      - due_at
-      - completed_at
-      - created_at
-      - updated_at
-      properties:
-        company_id:
-          type: string
-          format: uuid
-          readOnly: true
-        created_by:
-          type: string
-          format: uuid
-          readOnly: true
-        title: &1
-          type: string
-          maxLength: 255
-          minLength: 1
-        description: &2
-          type: string
-          maxLength: 10000
-          nullable: true
-        assignee_id: &3
-          type: string
-          format: uuid
-          nullable: true
-        client_id: &4
-          type: string
-          format: uuid
-          nullable: true
-        deal_id: &5
-          type: string
-          format: uuid
-          nullable: true
-        status: &6
-          type: string
-          enum:
-          - NEW
-          - IN_PROGRESS
-          - BLOCKED
-          - DONE
-          - CANCELLED
-        priority: &7
-          type: string
-          enum:
-          - LOW
-          - MEDIUM
-          - HIGH
-        due_at: &8
-          type: string
-          format: date-time
-          nullable: true
-        id:
-          type: string
-          format: uuid
-        assignee_name:
-          type: string
-          nullable: true
-        completed_at:
-          type: string
-          format: date-time
-          nullable: true
-        created_at:
-          type: string
-          format: date-time
-        updated_at:
-          type: string
-          format: date-time
-    CreateTaskRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - title
-      properties: &9
-        title: *1
-        description: *2
-        assignee_id: *3
-        client_id: *4
-        deal_id: *5
-        status: *6
-        priority: *7
-        due_at: *8
-    UpdateTaskRequest:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties: *9
-    UpdateMeRequest:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        first_name:
-          type: string
-          maxLength: 100
-          minLength: 1
-        last_name:
-          type: string
-          maxLength: 100
-        email:
-          type: string
-          maxLength: 255
-          format: email
     RegisterRequest:
       type: object
       additionalProperties: false
@@ -3292,14 +1109,14 @@ components:
           format: email
           maxLength: 255
           description: Email администратора новой компании
-          example: admin@flexcrm.ru
+          example: admin\@flexcrm.ru
         password:
           type: string
           format: password
           minLength: 8
           maxLength: 72
           writeOnly: true
-          description: Не менее 8 символов и не более 72 байт в UTF-8. Пароль не может состоять только из пробельных символов.
+          description: Пароль администратора; сохраняется только в виде хеша
           example: StrongPassword123!
         first_name:
           type: string
@@ -3335,7 +1152,7 @@ components:
           minLength: 8
           maxLength: 72
           writeOnly: true
-          description: Не менее 8 символов и не более 72 байт в UTF-8. Пароль не может состоять только из пробельных символов.
+          description: Пароль создаваемого пользователя; сохраняется только в виде хеша
           example: StrongPassword123!
         first_name:
           type: string
@@ -3379,7 +1196,7 @@ components:
           format: email
           maxLength: 255
           description: Email пользователя
-          example: user@flexcrm.ru
+          example: user\@flexcrm.ru
         password:
           type: string
           format: password
@@ -3456,7 +1273,7 @@ components:
           type: string
           format: email
           description: Email пользователя
-          example: user@flexcrm.ru
+          example: user\@flexcrm.ru
         first_name:
           type: string
           maxLength: 100
@@ -3585,14 +1402,6 @@ components:
       - phone
       - responsible_user_name
       properties:
-        position:
-          type: string
-          nullable: true
-          maxLength: 150
-        source:
-          type: string
-          nullable: true
-          maxLength: 150
         id:
           type: string
           format: uuid
@@ -3611,14 +1420,12 @@ components:
           maxLength: 100
           description: Имя физического лица или представителя компании
           example: Иван
-          nullable: true
         last_name:
           type: string
           minLength: 1
           maxLength: 100
           description: Фамилия физического лица или представителя компании
           example: Петров
-          nullable: true
         company_name:
           type: string
           nullable: true
@@ -3631,7 +1438,7 @@ components:
           nullable: true
           maxLength: 255
           description: Электронная почта клиента или представителя компании
-          example: ivan.petrov@romashka.ru
+          example: ivan.petrov\@romashka.ru
         phone:
           type: string
           nullable: true
@@ -3660,22 +1467,6 @@ components:
       - tags
       - contacts
       properties:
-        position:
-          type: string
-          nullable: true
-          maxLength: 150
-        source:
-          type: string
-          nullable: true
-          maxLength: 150
-        middle_name:
-          type: string
-          nullable: true
-          maxLength: 100
-        responsible_user_id:
-          type: string
-          format: uuid
-          nullable: true
         id:
           type: string
           format: uuid
@@ -3694,14 +1485,12 @@ components:
           maxLength: 100
           description: Имя физического лица или представителя юридического лица
           example: Иван
-          nullable: true
         last_name:
           type: string
           minLength: 1
           maxLength: 100
           description: Фамилия физического лица или представителя юридического лица
           example: Петров
-          nullable: true
         company_name:
           type: string
           nullable: true
@@ -3720,7 +1509,7 @@ components:
           nullable: true
           maxLength: 255
           description: Электронная почта клиента или юридического лица
-          example: info@romashka.ru
+          example: info\@romashka.ru
         responsible_user_name:
           type: string
           nullable: true
@@ -3792,7 +1581,7 @@ components:
           nullable: true
           maxLength: 255
           description: Электронная почта сотрудника компании
-          example: maria@romashka.ru
+          example: maria\@romashka.ru
         position:
           type: string
           nullable: true
@@ -3844,76 +1633,6 @@ components:
           maxLength: 100
           description: Фамилия сотрудника
           example: Ахметов
-          nullable: true
-    CreatePipelineRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: После обрезки пробелов название не должно быть пустым.
-          example: Продажи
-        description:
-          type: string
-          nullable: true
-    UpdatePipelineRequest:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: После обрезки пробелов название не должно быть пустым.
-          example: Продажи
-        description:
-          type: string
-          nullable: true
-    CreateStageRequest:
-      type: object
-      additionalProperties: false
-      required: [name]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: После обрезки пробелов название не должно быть пустым.
-          example: Переговоры
-        position:
-          type: integer
-          minimum: 0
-        stage_type:
-          type: string
-          enum: [OPEN, WON, LOST]
-    UpdateStageRequest:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 150
-          description: После обрезки пробелов название не должно быть пустым.
-          example: Переговоры
-        position:
-          type: integer
-          minimum: 0
-        stage_type:
-          type: string
-          enum: [OPEN, WON, LOST]
-    Pipeline:
-      type: object
-      required: [id, name, description]
-      properties:
-        id: {type: string, format: uuid}
-        name: {type: string, maxLength: 150}
-        description: {type: string, nullable: true}
     PipelineOption:
       type: object
       additionalProperties: false
@@ -3921,9 +1640,6 @@ components:
       - id
       - name
       properties:
-        description:
-          type: string
-          nullable: true
         id:
           type: string
           format: uuid
@@ -3941,8 +1657,6 @@ components:
       - id
       - name
       - position
-      - pipeline_id
-      - stage_type
       properties:
         id:
           type: string
@@ -3956,15 +1670,9 @@ components:
           example: Переговоры
         position:
           type: integer
-          minimum: 0
+          minimum: 1
           description: Позиция стадии внутри воронки
           example: 2
-        pipeline_id:
-          type: string
-          format: uuid
-        stage_type:
-          type: string
-          maxLength: 20
     CreateDealRequest:
       type: object
       additionalProperties: false
@@ -4101,96 +1809,6 @@ components:
           format: date-time
           description: Дата и время создания сделки
           example: '2026-09-18T12:30:00Z'
-    UpdateDealRequest:
-      type: object
-      additionalProperties: false
-      minProperties: 1
-      properties:
-        title:
-          type: string
-          minLength: 1
-          maxLength: 255
-        description:
-          type: string
-          nullable: true
-        amount:
-          type: number
-          nullable: true
-          minimum: 0
-          maximum: 9999999999999.99
-          multipleOf: 0.01
-        currency:
-          type: string
-          pattern: '^[A-Z]{3}$'
-        expected_close_at:
-          type: string
-          format: date-time
-          nullable: true
-        client_id:
-          type: string
-          format: uuid
-        responsible_user_id:
-          type: string
-          format: uuid
-          nullable: true
-    MoveDealStageRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - stage_id
-      properties:
-        stage_id:
-          type: string
-          format: uuid
-    DealMutationResponse:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - title
-      - description
-      - amount
-      - currency
-      - expected_close_at
-      - client_id
-      - responsible_user_id
-      - pipeline_id
-      - stage_id
-      - updated_at
-      properties:
-        id:
-          type: string
-          format: uuid
-        title:
-          type: string
-        description:
-          type: string
-          nullable: true
-        amount:
-          type: number
-          nullable: true
-        currency:
-          type: string
-        expected_close_at:
-          type: string
-          format: date-time
-          nullable: true
-        client_id:
-          type: string
-          format: uuid
-        responsible_user_id:
-          type: string
-          format: uuid
-          nullable: true
-        pipeline_id:
-          type: string
-          format: uuid
-        stage_id:
-          type: string
-          format: uuid
-        updated_at:
-          type: string
-          format: date-time
     DealsBoardResponse:
       type: object
       additionalProperties: false
@@ -4254,7 +1872,7 @@ components:
           example: Переговоры
         position:
           type: integer
-          minimum: 0
+          minimum: 1
           description: Позиция стадии внутри воронки
           example: 2
         deal_count:
@@ -4346,17 +1964,15 @@ components:
           example: COMPANY
         first_name:
           type: string
-          nullable: true
           minLength: 1
           maxLength: 100
-          description: Имя физического лица или представителя юридического лица. Может быть null, если данные представителя не указаны.
+          description: Имя физического лица или представителя юридического лица
           example: Алексей
         last_name:
           type: string
-          nullable: true
           minLength: 1
           maxLength: 100
-          description: Фамилия физического лица или представителя юридического лица. Может быть null, если данные представителя не указаны.
+          description: Фамилия физического лица или представителя юридического лица
           example: Сидоров
         company_name:
           type: string
@@ -4371,58 +1987,6 @@ components:
       - code
       - message
       properties:
-        details:
-          type: object
-          additionalProperties: false
-          properties:
-            required_deactivations:
-              type: integer
-              minimum: 0
-            seat_options:
-              type: array
-              description: При PLAN_DOWNGRADE_CONFLICT администратор выбирает места для отключения и передаёт deactivate_user_ids при повторном расчёте.
-              items:
-                type: object
-                required: [id, name]
-                properties:
-                  id:
-                    type: string
-                    format: uuid
-                  name:
-                    type: string
-            resource:
-              type: string
-              enum:
-              - users
-              - clients
-              - pipelines
-            current:
-              type: integer
-              format: int64
-              minimum: 0
-            limit:
-              type: integer
-              format: int64
-              minimum: 0
-            plan:
-              type: string
-              enum:
-              - START
-              - TEAM
-              - BUSINESS
-            can_purchase_addon:
-              type: boolean
-            addon_price:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            currency:
-              type: string
-              enum:
-              - RUB
-          description: Сведения о лимите для администратора. Цена дополнительного пакета указана
-            за месяц в копейках.
         code:
           type: string
           description: Машиночитаемый код ошибки
@@ -4457,749 +2021,3 @@ components:
           - MANAGER
           - EMPLOYEE
           example: EMPLOYEE
-
-    ClientInput:
-      type: object
-      description: Строковые поля, кроме client_type, обрезаются по краям до проверки. Пустые необязательные строки становятся null. Имя и фамилия не могут состоять из пробелов. Для COMPANY обязательно непустое company_name; для PERSON название должно отсутствовать или быть пустым.
-      additionalProperties: false
-      required:
-      - client_type
-      - first_name
-      - last_name
-      properties:
-        position:
-          type: string
-          nullable: true
-          maxLength: 150
-        source:
-          type: string
-          nullable: true
-          maxLength: 150
-        client_type:
-          type: string
-          enum:
-          - PERSON
-          - COMPANY
-        first_name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        last_name:
-          type: string
-          minLength: 1
-          maxLength: 100
-        middle_name:
-          type: string
-          nullable: true
-          maxLength: 100
-        company_name:
-          type: string
-          nullable: true
-          maxLength: 255
-        email:
-          type: string
-          format: email
-          nullable: true
-          maxLength: 255
-        phone:
-          type: string
-          nullable: true
-          maxLength: 50
-        responsible_user_id:
-          type: string
-          format: uuid
-          nullable: true
-        description:
-          type: string
-          nullable: true
-          maxLength: 10000
-    ContactInput:
-      type: object
-      description: Строки обрезаются по краям до проверки. Имя не может состоять из пробелов, пустые необязательные строки становятся null. При is_primary=true обязательна непустая фамилия. PUT полностью заменяет поля контакта; пропущенный is_primary становится false. Явное null для is_primary запрещено.
-      additionalProperties: false
-      required:
-      - first_name
-      properties:
-        first_name:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Имя сотрудника компании
-          example: Мария
-        last_name:
-          type: string
-          nullable: true
-          maxLength: 100
-          description: Фамилия сотрудника компании
-          example: Соколова
-        phone:
-          type: string
-          nullable: true
-          maxLength: 50
-          description: Телефон сотрудника компании
-          example: '+79990002233'
-        email:
-          type: string
-          format: email
-          nullable: true
-          maxLength: 255
-          description: Электронная почта сотрудника компании
-          example: maria@romashka.ru
-        position:
-          type: string
-          nullable: true
-          maxLength: 150
-          description: Должность сотрудника компании
-          example: Бухгалтер
-        is_primary:
-          type: boolean
-          default: false
-    ContactRecord:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - first_name
-      - last_name
-      - phone
-      - email
-      - position
-      - is_primary
-      properties:
-        id:
-          type: string
-          format: uuid
-        first_name:
-          type: string
-          minLength: 1
-          maxLength: 100
-          description: Имя сотрудника компании
-          example: Мария
-        last_name:
-          type: string
-          nullable: true
-          maxLength: 100
-          description: Фамилия сотрудника компании
-          example: Соколова
-        phone:
-          type: string
-          nullable: true
-          maxLength: 50
-          description: Телефон сотрудника компании
-          example: '+79990002233'
-        email:
-          type: string
-          format: email
-          nullable: true
-          maxLength: 255
-          description: Электронная почта сотрудника компании
-          example: maria@romashka.ru
-        position:
-          type: string
-          nullable: true
-          maxLength: 150
-          description: Должность сотрудника компании
-          example: Бухгалтер
-        is_primary:
-          type: boolean
-          default: false
-    CommentInput:
-      type: object
-      description: Текст обрезается по краям до проверки и не может состоять из пробелов.
-      additionalProperties: false
-      required:
-      - text
-      properties:
-        text:
-          type: string
-          minLength: 1
-          maxLength: 10000
-    ClientComment:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - author_id
-      - text
-      - author_name
-      - created_at
-      - updated_at
-      properties:
-        id:
-          type: string
-          format: uuid
-        author_id:
-          type: string
-          format: uuid
-        text:
-          type: string
-          description: Текст последнего комментария
-          example: Отправили коммерческое предложение
-        author_name:
-          type: string
-          description: Полное имя автора комментария
-          example: Булат Ахметов
-        created_at:
-          type: string
-          format: date-time
-          description: Дата и время создания комментария
-          example: '2026-09-18T08:15:00Z'
-        updated_at:
-          type: string
-          format: date-time
-    ClientTag:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - name
-      properties:
-        id:
-          type: string
-          format: uuid
-        name:
-          type: string
-          maxLength: 100
-    ClientTagInput:
-      type: object
-      description: Название обрезается по краям до проверки и не может состоять из пробелов.
-      additionalProperties: false
-      required:
-      - name
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 100
-    ClientTagsInput:
-      type: object
-      additionalProperties: false
-      required:
-      - tag_ids
-      properties:
-        tag_ids:
-          type: array
-          maxItems: 100
-          items:
-            type: string
-            format: uuid
-    CreateUserRequest:
-      type: object
-      required:
-      - first_name
-      - email
-      - password
-      - role
-      properties:
-        first_name:
-          type: string
-          minLength: 1
-        last_name:
-          type: string
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          format: password
-          minLength: 8
-          maxLength: 72
-          description: Не менее 8 символов и не более 72 байт в UTF-8. Пароль не может состоять только из пробельных символов.
-          writeOnly: true
-        role:
-          type: string
-          enum: [MANAGER, EMPLOYEE]
-    UpdateUserRequest:
-      type: object
-      properties:
-        firstName:
-          type: string
-          nullable: true
-          minLength: 1
-        lastName:
-          type: string
-          nullable: true
-        role:
-          type: string
-          nullable: true
-          enum: [MANAGER, EMPLOYEE, null]
-        isActive:
-          type: boolean
-          nullable: true
-    UserRecord:
-      type: object
-      additionalProperties: false
-      required:
-      - ID
-      - CompanyID
-      - Email
-      - First_Name
-      - Last_Name
-      - Role
-      - Is_active
-      - Created_at
-      - Updated_at
-      properties:
-        ID:
-          type: string
-          format: uuid
-        CompanyID:
-          type: string
-          format: uuid
-        Email:
-          type: string
-          format: email
-        First_Name:
-          type: string
-        Last_Name:
-          type: string
-          nullable: true
-        Role:
-          type: string
-          enum:
-          - ADMIN
-          - MANAGER
-          - EMPLOYEE
-        Is_active:
-          type: boolean
-        Created_at:
-          type: string
-          format: date-time
-        Updated_at:
-          type: string
-          format: date-time
-    Plan:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - code
-      - limits
-      - monthly
-      - yearly
-      properties:
-        id:
-          type: string
-          format: uuid
-        code:
-          type: string
-          enum:
-          - START
-          - TEAM
-          - BUSINESS
-        limits:
-          type: object
-          additionalProperties: false
-          required:
-          - users
-          - clients
-          - pipelines
-          properties:
-            users:
-              type: integer
-              format: int32
-              minimum: 0
-            clients:
-              type: integer
-              format: int32
-              minimum: 0
-            pipelines:
-              type: integer
-              format: int32
-              minimum: 0
-        monthly:
-          type: object
-          additionalProperties: false
-          required:
-          - base
-          - extra_user
-          - extra_1000_clients
-          - extra_pipeline
-          properties:
-            base:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            extra_user:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            extra_1000_clients:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            extra_pipeline:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-        yearly:
-          type: object
-          additionalProperties: false
-          required:
-          - base
-          - extra_user
-          - extra_1000_clients
-          - extra_pipeline
-          properties:
-            base:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            extra_user:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            extra_1000_clients:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-            extra_pipeline:
-              type: integer
-              format: int64
-              minimum: 0
-              description: Целое число копеек, RUB
-    Packs:
-      type: object
-      additionalProperties: false
-      required:
-      - extra_users
-      - client_packs
-      - extra_pipelines
-      properties:
-        extra_users:
-          type: integer
-          format: int32
-          minimum: 0
-        client_packs:
-          type: integer
-          format: int32
-          minimum: 0
-          description: Число пакетов по 1 000 записей
-        extra_pipelines:
-          type: integer
-          format: int32
-          minimum: 0
-    Usage:
-      type: object
-      additionalProperties: false
-      required:
-      - base_limit
-      - additional
-      - total_limit
-      - used
-      - available
-      - over_limit
-      properties:
-        base_limit:
-          type: integer
-          format: int64
-          minimum: 0
-        additional:
-          type: integer
-          format: int64
-          minimum: 0
-        total_limit:
-          type: integer
-          format: int64
-          minimum: 0
-        used:
-          type: integer
-          format: int64
-          minimum: 0
-        available:
-          type: integer
-          format: int64
-          minimum: 0
-        over_limit:
-          type: integer
-          format: int64
-          minimum: 0
-    Access:
-      type: object
-      additionalProperties: false
-      required:
-      - status
-      - can_manage
-      properties:
-        status:
-          type: string
-          enum:
-          - NO_SUBSCRIPTION
-          - TRIAL
-          - ACTIVE
-          - GRACE_PERIOD
-          - EXPIRED
-        can_manage:
-          type: boolean
-    Period:
-      type: object
-      additionalProperties: false
-      required:
-      - plan_id
-      - plan
-      - cycle
-      - packages
-      - starts_at
-      - ends_at
-      - cycle_start
-      properties:
-        plan_id:
-          type: string
-          format: uuid
-        plan:
-          type: string
-          enum:
-          - START
-          - TEAM
-          - BUSINESS
-        cycle:
-          type: string
-          enum:
-          - TRIAL
-          - MONTHLY
-          - YEARLY
-        packages:
-          "$ref": "#/components/schemas/Packs"
-        starts_at:
-          type: string
-          format: date-time
-        ends_at:
-          type: string
-          format: date-time
-        cycle_start:
-          type: string
-          format: date-time
-    Subscription:
-      type: object
-      additionalProperties: false
-      required:
-      - access
-      - trial_used
-      - auto_renew
-      - test_payments
-      properties:
-        test_payments:
-          type: boolean
-          description: Включён локальный тестовый режим оплаты без списания денег. В production false.
-        access:
-          "$ref": "#/components/schemas/Access"
-        trial_used:
-          type: boolean
-        auto_renew:
-          type: boolean
-        current_or_last:
-          "$ref": "#/components/schemas/Period"
-        prepaid:
-          "$ref": "#/components/schemas/Period"
-        scheduled:
-          "$ref": "#/components/schemas/Order"
-        grace_ends_at:
-          type: string
-          format: date-time
-        delete_after:
-          description: Через 365 суток после регистрации без активации, конца неоплаченного
-            TRIAL или конца GRACE_PERIOD.
-          type: string
-          format: date-time
-        usage:
-          type: object
-          additionalProperties: false
-          required:
-          - users
-          - clients
-          - pipelines
-          properties:
-            users:
-              "$ref": "#/components/schemas/Usage"
-            clients:
-              "$ref": "#/components/schemas/Usage"
-            pipelines:
-              "$ref": "#/components/schemas/Usage"
-        recurring:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-    Target:
-      type: object
-      additionalProperties: false
-      required:
-      - plan_id
-      - cycle
-      - packages
-      properties:
-        plan_id:
-          type: string
-          format: uuid
-        cycle:
-          type: string
-          enum:
-          - MONTHLY
-          - YEARLY
-        packages:
-          "$ref": "#/components/schemas/Packs"
-        deactivate_user_ids:
-          type: array
-          items:
-            type: string
-            format: uuid
-          uniqueItems: true
-          description: Сотрудники для деактивации при уменьшении мест. ADMIN запрещён.
-    QuoteRequest:
-      type: object
-      additionalProperties: false
-      required:
-      - kind
-      - target
-      properties:
-        kind:
-          type: string
-          enum:
-          - PURCHASE
-          - CHANGE
-          - RENEW
-        target:
-          "$ref": "#/components/schemas/Target"
-    Quote:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - confirm_before
-      - effective_at
-      - ends_at
-      - target
-      - due_now
-      - recurring
-      - unused_credit
-      - target_remainder
-      properties:
-        id:
-          type: string
-          format: uuid
-        confirm_before:
-          type: string
-          format: date-time
-        effective_at:
-          type: string
-          format: date-time
-        ends_at:
-          type: string
-          format: date-time
-        target:
-          "$ref": "#/components/schemas/Target"
-        due_now:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-        recurring:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-        unused_credit:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-        target_remainder:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-        recommended_target:
-          "$ref": "#/components/schemas/Target"
-        recommended_cost:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-    Order:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - state
-      - quote
-      properties:
-        id:
-          type: string
-          format: uuid
-        state:
-          type: string
-          enum:
-          - QUOTED
-          - PENDING
-          - SCHEDULED
-          - APPLIED
-          - CANCELED
-          - FAILED
-          - REVIEW
-        quote:
-          "$ref": "#/components/schemas/Quote"
-        payment_id:
-          type: string
-          format: uuid
-    Payment:
-      type: object
-      additionalProperties: false
-      required:
-      - id
-      - order_id
-      - amount
-      - state
-      - created_at
-      properties:
-        id:
-          type: string
-          format: uuid
-        order_id:
-          type: string
-          format: uuid
-        amount:
-          type: integer
-          format: int64
-          minimum: 0
-          description: Целое число копеек, RUB
-        state:
-          type: string
-          enum:
-          - PENDING
-          - SUCCEEDED
-          - FAILED
-          - CANCELED
-          - REVIEW
-        created_at:
-          type: string
-          format: date-time
-        paid_at:
-          type: string
-          format: date-time
-    PaymentPage:
-      type: object
-      additionalProperties: false
-      required:
-      - items
-      properties:
-        items:
-          type: array
-          items:
-            "$ref": "#/components/schemas/Payment"
-        next_cursor:
-          type: string
-    AutoRenew:
-      type: object
-      additionalProperties: false
-      required:
-      - auto_renew
-      properties:
-        auto_renew:
-          type: boolean
