@@ -1,0 +1,12 @@
+.git
+.github
+.env
+.env.*
+*.exe
+.DS_Store
+**/.DS_Store
+docs
+monitoring
+scripts
+*.log
+frontend

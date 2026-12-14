@@ -4,3 +4,11 @@
 
 .idea/
 .vscode/
+
+backups/
+.deployed-image
+.deployed-web-image
+.deploy.lock
+*.exe
+.DS_Store
+/frontend/

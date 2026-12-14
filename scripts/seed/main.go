@@ -252,6 +252,22 @@ func main() {
 
 	fmt.Printf("%d clients inserted\n", len(seed.Clients))
 
+	// Создаём пробный период только для новой подписки после загрузки данных.
+	_, err = tx.Exec(ctx, `
+		WITH created AS (
+			INSERT INTO billing_subscriptions (company_id)
+			VALUES ($1)
+			ON CONFLICT (company_id) DO NOTHING
+			RETURNING company_id
+		)
+		INSERT INTO billing_periods (company_id, plan_id, cycle, cycle_start, starts_at, ends_at)
+		SELECT created.company_id, p.id, 'TRIAL', now(), now(), now() + interval '336 hours'
+		FROM created CROSS JOIN billing_plans p WHERE p.code = 'TEAM'
+	`, seed.Company.ID)
+	if err != nil {
+		log.Fatal("cannot initialize subscription: ", err)
+	}
+
 	// Сохраняем транзакцию.
 	if err := tx.Commit(ctx); err != nil {
 		log.Fatal("cannot commit transaction: ", err)

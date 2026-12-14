@@ -1,13 +1,15 @@
 package config
 
 import (
-	"fmt"
 	"log"
+	"net"
+	"net/url"
 	"os"
 )
 
 type Config struct {
-	BaseURL string
+	BaseURL     string
+	MetricsAddr string
 
 	DBHost     string
 	DBPort     string
@@ -22,7 +24,8 @@ type Config struct {
 
 func Load() *Config {
 	cfg := &Config{
-		BaseURL: getEnv("BASE_URL", ":8080"),
+		BaseURL:     getEnv("BASE_URL", ":8080"),
+		MetricsAddr: getEnv("METRICS_ADDR", "127.0.0.1:9091"),
 
 		DBHost:     getEnv("DB_HOST", "localhost"),
 		DBPort:     getEnv("DB_PORT", "5432"),
@@ -40,14 +43,14 @@ func Load() *Config {
 		log.Fatal("DB_PASSWORD is required")
 	}
 
-	cfg.DatabaseURL = fmt.Sprintf(
-		"postgres://%s:%s@%s:%s/%s?sslmode=disable",
-		cfg.DBUser,
-		cfg.DBPassword,
-		cfg.DBHost,
-		cfg.DBPort,
-		cfg.DBName,
-	)
+	databaseURL := url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(cfg.DBUser, cfg.DBPassword),
+		Host:     net.JoinHostPort(cfg.DBHost, cfg.DBPort),
+		Path:     cfg.DBName,
+		RawQuery: "sslmode=disable",
+	}
+	cfg.DatabaseURL = databaseURL.String()
 
 	return cfg
 }
